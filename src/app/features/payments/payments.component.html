@@ -322,27 +322,26 @@
         </div>
 
         <div class="form-group">
-          <label for="pm-ref">Referencia (autogenerada)</label>
+          <label for="pm-ref">Referencia (consecutivo automatico)</label>
           <div style="display: flex; gap: 0.45rem; align-items: center">
             <input
               id="pm-ref"
               class="form-control mono"
               style="flex: 1"
               formControlName="externalReference"
-              [placeholder]="selectedMethod().placeholder"
-              (input)="onReferenceInput()"
+              placeholder="REF-DD-000001"
             />
             <button
               type="button"
               class="btn btn-outline btn-sm"
-              title="Generar una nueva referencia automatica"
+              title="Restaurar siguiente consecutivo REF-DD-000001"
               (click)="regenerateReference()"
             >
-              <i class="fas fa-wand-magic-sparkles"></i> Nueva
+              <i class="fas fa-wand-magic-sparkles"></i> Autogenerar
             </button>
           </div>
           <div class="hint">
-            Generada automaticamente. Puedes conservarla o reemplazarla por un numero de recibo o comprobante.
+            Consecutivo automatico en formato <span class="mono">REF-DD-000001</span>. Tambien puedes reemplazarlo por un numero de recibo o comprobante.
           </div>
           @if (
             manualForm.controls.externalReference.touched &&

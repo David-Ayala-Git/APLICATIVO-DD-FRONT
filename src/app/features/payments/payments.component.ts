@@ -129,7 +129,6 @@ export class PaymentsComponent {
   });
 
   protected readonly methodValue = signal<PaymentMethod>('MANUAL');
-  private referenceEditedManually = false;
 
   protected readonly stats = computed(() => {
     const all = this.payments.value();
@@ -240,11 +239,10 @@ export class PaymentsComponent {
     this.search.set('');
     this.selectedInvoiceId.set(null);
     this.methodValue.set('MANUAL');
-    this.referenceEditedManually = false;
     this.manualForm.reset({
       method: 'MANUAL',
       amount: 0,
-      externalReference: this.generatePaymentReference('MANUAL'),
+      externalReference: this.generatePaymentReference(),
     });
     this.registering.set(true);
   }
@@ -265,38 +263,39 @@ export class PaymentsComponent {
 
   protected onMethodChange(method: PaymentMethod): void {
     this.methodValue.set(method);
-    if (!this.referenceEditedManually) {
-      this.manualForm.controls.externalReference.setValue(this.generatePaymentReference(method));
-    }
-  }
-
-  protected onReferenceInput(): void {
-    this.referenceEditedManually = true;
   }
 
   protected regenerateReference(): void {
-    this.referenceEditedManually = false;
-    this.manualForm.controls.externalReference.setValue(
-      this.generatePaymentReference(this.methodValue()),
-    );
+    this.manualForm.controls.externalReference.setValue(this.generatePaymentReference());
   }
 
-  private generatePaymentReference(method: PaymentMethod): string {
-    const prefix = method === 'NEQUI' ? 'NEQ' : 'MAN';
-    const now = new Date();
-    const y = now.getFullYear();
-    const m = String(now.getMonth() + 1).padStart(2, '0');
-    const d = String(now.getDate()).padStart(2, '0');
-    const existing = new Set(this.payments.value().map((p) => p.externalReference));
+  /** Siguiente consecutivo en formato REF-DD-000001, REF-DD-000002, ... */
+  private generatePaymentReference(): string {
+    const existing = new Set<string>();
+    let max = 0;
 
-    for (let attempt = 0; attempt < 15; attempt++) {
-      const rand = Math.floor(1000 + Math.random() * 9000);
-      const candidate = `${prefix}-${y}${m}${d}-${rand}`;
-      if (!existing.has(candidate)) {
-        return candidate;
+    for (const p of this.payments.value()) {
+      const ref = (p.externalReference ?? '').trim().toUpperCase();
+      if (!ref) {
+        continue;
+      }
+      existing.add(ref);
+      const match = /^REF-DD-(\d+)$/.exec(ref);
+      if (match) {
+        const num = Number(match[1]);
+        if (Number.isSafeInteger(num) && num > max) {
+          max = num;
+        }
       }
     }
-    return `${prefix}-${y}${m}${d}-${String(now.getTime()).slice(-5)}`;
+
+    let next = max + 1;
+    let candidate = `REF-DD-${String(next).padStart(6, '0')}`;
+    while (existing.has(candidate)) {
+      next++;
+      candidate = `REF-DD-${String(next).padStart(6, '0')}`;
+    }
+    return candidate;
   }
 
   protected selectInvoice(row: PayableInvoice): void {
