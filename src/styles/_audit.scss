@@ -355,6 +355,18 @@
   cursor: pointer;
 }
 
+.audit-detail-head {
+  text-align: right !important;
+  width: 76px;
+}
+
+.audit-detail-cell {
+  text-align: right;
+  vertical-align: middle;
+  white-space: nowrap;
+  width: 76px;
+}
+
 .audit-time-rel {
   font-size: 0.8rem;
   font-weight: 700;
