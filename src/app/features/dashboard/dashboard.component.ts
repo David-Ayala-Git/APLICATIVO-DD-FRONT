@@ -56,6 +56,9 @@ export class DashboardComponent {
   // ---------- Permisos visibles por seccion segun rol y permisos del usuario ----------
 
   private canSee(page: string): boolean {
+    if (!this.tenantService.ready()) {
+      return false;
+    }
     return (
       canAccessPage(page, this.auth.role(), this.tenantService.tenant()) &&
       this.tenantService.hasPage(page)

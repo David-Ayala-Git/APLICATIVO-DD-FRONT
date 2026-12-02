@@ -1,5 +1,5 @@
 import { Injectable, Signal, computed, effect, inject, signal } from '@angular/core';
-import { Observable, catchError, map, of } from 'rxjs';
+import { Observable, catchError, finalize, map, of, shareReplay, switchMap } from 'rxjs';
 
 import { AuthApi } from '../api';
 import { matchesBaseRoleName } from '../auth/access';
@@ -23,17 +23,36 @@ export class TenantService {
 
   private readonly tenantSignal = signal<Tenant | null>(null);
   private readonly loadingSignal = signal(false);
-  /** Solo se llena cuando el usuario de la sesion tiene un customRoleId. */
+  /** Roles del proveedor actual (se cargan junto con el tenant antes de abrir el shell). */
   private readonly customRolesSignal = signal<CustomRole[]>([]);
-  /** Slug para el que ya hay respuesta de /tenants (cambia al re-autenticarse). */
+  /** true una vez terminada la carga inicial de tenant + roles del slug en sesion. */
+  private readonly rolesLoadedSignal = signal(false);
+  /** Slug para el que ya hay respuesta completa (tenant + roles). */
   private loadedSlug: string | null = null;
+  private inFlight$: Observable<Tenant | null> | null = null;
 
   readonly tenant = this.tenantSignal.asReadonly();
   readonly loading = this.loadingSignal.asReadonly();
 
-  /** Colores del proveedor en toda la consola; al cerrar sesion vuelve el tema base. */
+  /** true cuando ya conocemos el tenant y sus roles (o cuando el usuario es SUPER_ADMIN). */
+  readonly ready = computed(() => {
+    const user = this.auth.user();
+    if (!user || user.role === 'SUPER_ADMIN' || !this.auth.tenantSlug()) {
+      return true;
+    }
+    return this.rolesLoadedSignal() && this.tenantSignal() !== null;
+  });
+
+  /** Colores del proveedor en toda la consola; al cerrar sesion limpia el estado y vuelve el tema base. */
   private readonly brandEffect = effect(() => {
     const authed = this.auth.isAuthenticated();
+    if (!authed) {
+      this.tenantSignal.set(null);
+      this.customRolesSignal.set([]);
+      this.rolesLoadedSignal.set(false);
+      this.loadedSlug = null;
+      this.inFlight$ = null;
+    }
     const tenant = authed ? this.tenantSignal() : null;
     applyBrandTheme(tenant);
     applySidebarColors(
@@ -49,39 +68,78 @@ export class TenantService {
   }
 
   refresh(): void {
-    this.load().subscribe();
+    this.load(true).subscribe();
   }
 
   /**
-   * Para los guards: la primera navegacion llega antes de que el shell pida el
-   * tenant, y decidir con `null` mandaria a todos al dashboard. Si ya se cargo
-   * para esta sesion, responde con lo que hay sin volver a pedirlo.
+   * Para los guards: espera a que carguen tanto el tenant como los roles del
+   * proveedor antes de activar /app/*, evitando que el sidebar muestre todos
+   * los modulos por un instante al recargar la pagina.
    */
   ensureLoaded(): Observable<Tenant | null> {
-    const slug = this.auth.tenantSlug();
-    return slug && this.loadedSlug === slug ? of(this.tenantSignal()) : this.load();
-  }
-
-  private load(): Observable<Tenant | null> {
     const slug = this.auth.tenantSlug();
     if (!slug) {
       this.tenantSignal.set(null);
       this.customRolesSignal.set([]);
+      this.rolesLoadedSignal.set(true);
       this.loadedSlug = null;
       return of(null);
     }
+    if (this.loadedSlug === slug && this.rolesLoadedSignal()) {
+      return of(this.tenantSignal());
+    }
+    return this.load(false);
+  }
+
+  private load(force: boolean): Observable<Tenant | null> {
+    const slug = this.auth.tenantSlug();
+    if (!slug) {
+      this.tenantSignal.set(null);
+      this.customRolesSignal.set([]);
+      this.rolesLoadedSignal.set(true);
+      this.loadedSlug = null;
+      return of(null);
+    }
+    if (!force && this.inFlight$) {
+      return this.inFlight$;
+    }
+    if (this.loadedSlug !== slug) {
+      this.rolesLoadedSignal.set(false);
+    }
     this.loadingSignal.set(true);
-    return this.authApi.tenants().pipe(
+
+    const request$ = this.authApi.tenants().pipe(
       catchError(() => of([] as Tenant[])),
-      map((tenants) => {
-        this.loadingSignal.set(false);
+      switchMap((tenants) => {
         const tenant = tenants.find((t) => t.slug === slug) ?? null;
-        this.tenantSignal.set(tenant);
-        this.loadedSlug = slug;
-        this.refreshCustomRoles(tenant);
-        return tenant;
+        if (!tenant) {
+          this.customRolesSignal.set([]);
+          this.rolesLoadedSignal.set(true);
+          this.tenantSignal.set(null);
+          this.loadedSlug = slug;
+          return of(null);
+        }
+        return this.authApi.roles(tenant.id).pipe(
+          catchError(() => of([] as CustomRole[])),
+          map((roles) => {
+            // Publicamos roles antes que tenant para que el primer render ya salga filtrado.
+            this.customRolesSignal.set(roles);
+            this.rolesLoadedSignal.set(true);
+            this.tenantSignal.set(tenant);
+            this.loadedSlug = slug;
+            return tenant;
+          }),
+        );
       }),
+      finalize(() => {
+        this.loadingSignal.set(false);
+        this.inFlight$ = null;
+      }),
+      shareReplay(1),
     );
+
+    this.inFlight$ = request$;
+    return request$;
   }
 
   /** true si el modulo tiene una fila en tenant_module con enabled = true. */
@@ -118,6 +176,10 @@ export class TenantService {
     if (!user || user.role === 'SUPER_ADMIN') {
       return null;
     }
+    // Mientras no terminen de cargar los roles del proveedor, no exponer modulos de mas.
+    if (!this.rolesLoadedSignal()) {
+      return [];
+    }
     const roles = this.customRolesSignal();
     const matched = user.customRoleId
       ? roles.find((r) => r.id === user.customRoleId)
@@ -146,19 +208,5 @@ export class TenantService {
   /** Comprobacion imperativa de accion granular (ej. "crm:create"). */
   hasAction(actionKey: string): boolean {
     return hasActionPermission(this.effectivePermissions(), actionKey);
-  }
-
-  private refreshCustomRoles(tenant: Tenant | null): void {
-    if (!tenant) {
-      this.customRolesSignal.set([]);
-      return;
-    }
-    // Se cargan siempre los roles del tenant: si el usuario tiene un customRoleId
-    // o el admin personalizo/deshabilito su rol base (Operador, Cartera, Tecnico,
-    // Admin del ISP), el sidebar y pageGuard reflejan esos permisos al instante.
-    this.authApi
-      .roles(tenant.id)
-      .pipe(catchError(() => of([] as CustomRole[])))
-      .subscribe((roles) => this.customRolesSignal.set(roles));
   }
 }

@@ -53,6 +53,9 @@ export class ShellComponent implements OnInit {
   protected readonly visibleNav = computed(() => {
     const role = this.auth.role();
     const tenant = this.tenantService.tenant();
+    if (!this.tenantService.ready()) {
+      return [];
+    }
     const permissions = this.tenantService.effectivePermissions();
     return this.nav
       .map((section) => ({
@@ -131,7 +134,7 @@ export class ShellComponent implements OnInit {
   ngOnInit(): void {
     this.syncHeader();
     this.pulse.refresh();
-    this.tenantService.refresh();
+    this.tenantService.ensureLoaded().subscribe();
 
     const sub = this.router.events
       .pipe(filter((e): e is NavigationEnd => e instanceof NavigationEnd))
