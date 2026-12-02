@@ -4,6 +4,7 @@ import { Observable, catchError, map, of } from 'rxjs';
 import { AuthApi } from '../api';
 import { matchesBaseRoleName } from '../auth/access';
 import { AuthService } from '../auth/auth.service';
+import { hasActionPermission, hasPagePermission } from '../auth/permissions';
 import { CustomRole, Tenant } from '../models';
 import { applyBrandTheme } from './brand-theme';
 import { applySidebarColors, loadSidebarColors } from './sidebar-theme';
@@ -131,6 +132,21 @@ export class TenantService {
     }
     return matched.permissions;
   });
+
+  /** Signal reactivo: true si el usuario puede ejecutar la accion granular (ej. "crm:create"). */
+  can(actionKey: string): Signal<boolean> {
+    return computed(() => hasActionPermission(this.effectivePermissions(), actionKey));
+  }
+
+  /** Comprobacion imperativa de acceso a pagina segun permisos granulares. */
+  hasPage(page: string): boolean {
+    return hasPagePermission(this.effectivePermissions(), page);
+  }
+
+  /** Comprobacion imperativa de accion granular (ej. "crm:create"). */
+  hasAction(actionKey: string): boolean {
+    return hasActionPermission(this.effectivePermissions(), actionKey);
+  }
 
   private refreshCustomRoles(tenant: Tenant | null): void {
     if (!tenant) {

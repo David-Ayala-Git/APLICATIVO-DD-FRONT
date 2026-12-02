@@ -6,6 +6,7 @@ import { catchError, of } from 'rxjs';
 import { CrmApi, SupportApi } from '../../core/api';
 import { Client, Priority, Technician, Ticket, TicketStatus } from '../../core/models';
 import { collection } from '../../core/state/collection';
+import { TenantService } from '../../core/state/tenant.service';
 import { describeHttpError } from '../../core/ui/http-error';
 import { ToastService } from '../../core/ui/toast.service';
 import { AsyncStateComponent } from '../../shared/components/async-state.component';
@@ -46,6 +47,11 @@ export class TicketsComponent {
   private readonly crm = inject(CrmApi);
   private readonly toast = inject(ToastService);
   private readonly fb = inject(FormBuilder);
+  private readonly tenantService = inject(TenantService);
+
+  protected readonly canCreateTicket = this.tenantService.can('tickets:create');
+  protected readonly canAssignTicket = this.tenantService.can('tickets:assign');
+  protected readonly canManageTicket = this.tenantService.can('tickets:manage');
 
   protected readonly tickets = collection(() => this.api.tickets(), [] as Ticket[]);
   protected readonly technicians = collection(

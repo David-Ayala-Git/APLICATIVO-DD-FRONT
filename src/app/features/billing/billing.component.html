@@ -12,12 +12,16 @@
     >
       <i class="fas fa-rotate"></i> Actualizar
     </button>
-    <button appRipple type="button" class="btn btn-accent btn-sm" (click)="confirmRun.set(true)">
-      <i class="fas fa-bolt"></i> Generar periodo
-    </button>
-    <button appRipple type="button" class="btn btn-grad btn-sm" (click)="openCreate()">
-      <i class="fas fa-plus"></i> Factura manual
-    </button>
+    @if (canRunBilling()) {
+      <button appRipple type="button" class="btn btn-accent btn-sm" (click)="confirmRun.set(true)">
+        <i class="fas fa-bolt"></i> Generar periodo
+      </button>
+    }
+    @if (canCreateInvoice()) {
+      <button appRipple type="button" class="btn btn-grad btn-sm" (click)="openCreate()">
+        <i class="fas fa-plus"></i> Factura manual
+      </button>
+    }
   </app-page-head>
 
   <div class="stats-grid">
@@ -180,23 +184,27 @@
                     </a>
                   }
                   @if (isCurrentPeriod(invoice)) {
-                    <button
-                      type="button"
-                      class="btn btn-ghost btn-icon"
-                      title="Editar factura (periodo actual)"
-                      (click)="openEdit(invoice)"
-                    >
-                      <i class="fas fa-pen"></i>
-                    </button>
-                    <button
-                      type="button"
-                      class="btn btn-ghost btn-icon"
-                      style="color: var(--danger)"
-                      title="Eliminar factura (periodo actual)"
-                      (click)="confirmDelete(invoice)"
-                    >
-                      <i class="fas fa-trash"></i>
-                    </button>
+                    @if (canEditInvoice()) {
+                      <button
+                        type="button"
+                        class="btn btn-ghost btn-icon"
+                        title="Editar factura (periodo actual)"
+                        (click)="openEdit(invoice)"
+                      >
+                        <i class="fas fa-pen"></i>
+                      </button>
+                    }
+                    @if (canDeleteInvoice()) {
+                      <button
+                        type="button"
+                        class="btn btn-ghost btn-icon"
+                        style="color: var(--danger)"
+                        title="Eliminar factura (periodo actual)"
+                        (click)="confirmDelete(invoice)"
+                      >
+                        <i class="fas fa-trash"></i>
+                      </button>
+                    }
                   } @else {
                     <span
                       class="badge badge-gray"

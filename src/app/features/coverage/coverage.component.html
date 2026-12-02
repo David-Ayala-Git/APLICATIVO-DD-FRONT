@@ -12,19 +12,23 @@
     >
       <i class="fas fa-rotate"></i> Actualizar
     </button>
-    <button
-      appRipple
-      type="button"
-      class="btn btn-accent btn-sm"
-      [disabled]="nodes.value().length < 2"
-      title="Conectar dos nodos con un trazado de fibra optica"
-      (click)="openCreateLink()"
-    >
-      <i class="fas fa-bezier-curve"></i> Conectar fibra
-    </button>
-    <button appRipple type="button" class="btn btn-grad btn-sm" (click)="openCreate()">
-      <i class="fas fa-map-pin"></i> Registrar nodo
-    </button>
+    @if (canFiberLinks()) {
+      <button
+        appRipple
+        type="button"
+        class="btn btn-accent btn-sm"
+        [disabled]="nodes.value().length < 2"
+        title="Conectar dos nodos con un trazado de fibra optica"
+        (click)="openCreateLink()"
+      >
+        <i class="fas fa-bezier-curve"></i> Conectar fibra
+      </button>
+    }
+    @if (canCreateNode()) {
+      <button appRipple type="button" class="btn btn-grad btn-sm" (click)="openCreate()">
+        <i class="fas fa-map-pin"></i> Registrar nodo
+      </button>
+    }
   </app-page-head>
 
   <div class="grid-2-1" [class.has-fullpage-map]="mapFullPage()">
@@ -515,15 +519,17 @@
               <option [value]="ft.value">{{ ft.text }}</option>
             }
           </select>
-          <button
-            appRipple
-            type="button"
-            class="btn btn-accent btn-sm"
-            [disabled]="nodes.value().length < 2"
-            (click)="openCreateLink()"
-          >
-            <i class="fas fa-plus"></i> Nuevo trazado
-          </button>
+          @if (canFiberLinks()) {
+            <button
+              appRipple
+              type="button"
+              class="btn btn-accent btn-sm"
+              [disabled]="nodes.value().length < 2"
+              (click)="openCreateLink()"
+            >
+              <i class="fas fa-plus"></i> Nuevo trazado
+            </button>
+          }
         </div>
       </div>
 
@@ -586,14 +592,16 @@
                   <td class="cell-sub">{{ link.createdAt | date: 'dd/MM/yyyy' }}</td>
                   <td class="actions">
                     @if (leafletReady()) {
-                      <button
-                        type="button"
-                        class="btn btn-accent btn-sm"
-                        title="Mover, curvar y organizar la trayectoria de esta fibra directamente en el mapa"
-                        (click)="startAdjustExistingLink(link)"
-                      >
-                        <i class="fas fa-bezier-curve"></i> Ajustar ruta
-                      </button>
+                      @if (canFiberLinks()) {
+                        <button
+                          type="button"
+                          class="btn btn-accent btn-sm"
+                          title="Mover, curvar y organizar la trayectoria de esta fibra directamente en el mapa"
+                          (click)="startAdjustExistingLink(link)"
+                        >
+                          <i class="fas fa-bezier-curve"></i> Ajustar ruta
+                        </button>
+                      }
                       <button
                         type="button"
                         class="btn btn-ghost btn-icon"
@@ -603,23 +611,25 @@
                         <i class="fas fa-location-crosshairs"></i>
                       </button>
                     }
-                    <button
-                      type="button"
-                      class="btn btn-ghost btn-icon"
-                      title="Editar datos del trazado"
-                      (click)="openEditLink(link)"
-                    >
-                      <i class="fas fa-pen"></i>
-                    </button>
-                    <button
-                      type="button"
-                      class="btn btn-ghost btn-icon"
-                      style="color: var(--danger)"
-                      title="Eliminar trazado"
-                      (click)="confirmDeleteLink(link)"
-                    >
-                      <i class="fas fa-trash"></i>
-                    </button>
+                    @if (canFiberLinks()) {
+                      <button
+                        type="button"
+                        class="btn btn-ghost btn-icon"
+                        title="Editar datos del trazado"
+                        (click)="openEditLink(link)"
+                      >
+                        <i class="fas fa-pen"></i>
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-ghost btn-icon"
+                        style="color: var(--danger)"
+                        title="Eliminar trazado"
+                        (click)="confirmDeleteLink(link)"
+                      >
+                        <i class="fas fa-trash"></i>
+                      </button>
+                    }
                   </td>
                 </tr>
               }
@@ -748,7 +758,7 @@
                   <td><app-status-badge [label]="statusLabel(node.status)" /></td>
                   <td class="cell-sub">{{ node.createdAt | date: 'dd/MM/yyyy' }}</td>
                   <td class="actions">
-                    @if (node.type === 'NAP') {
+                    @if (node.type === 'NAP' && canNapPorts()) {
                       <button
                         type="button"
                         class="btn btn-accent btn-sm"
@@ -759,16 +769,18 @@
                       </button>
                     }
                     @if (leafletReady()) {
-                      <button
-                        type="button"
-                        class="btn btn-sm"
-                        [class.btn-grad]="relocatingNodeId() === node.id"
-                        [class.btn-outline]="relocatingNodeId() !== node.id"
-                        title="Mover manualmente este nodo arrastrandolo o tocando su nueva ubicacion en el mapa"
-                        (click)="startRelocateNode(node)"
-                      >
-                        <i class="fas fa-arrows-up-down-left-right"></i> Mover
-                      </button>
+                      @if (canMoveNode()) {
+                        <button
+                          type="button"
+                          class="btn btn-sm"
+                          [class.btn-grad]="relocatingNodeId() === node.id"
+                          [class.btn-outline]="relocatingNodeId() !== node.id"
+                          title="Mover manualmente este nodo arrastrandolo o tocando su nueva ubicacion en el mapa"
+                          (click)="startRelocateNode(node)"
+                        >
+                          <i class="fas fa-arrows-up-down-left-right"></i> Mover
+                        </button>
+                      }
                       <button
                         type="button"
                         class="btn btn-ghost btn-icon"
@@ -778,23 +790,27 @@
                         <i class="fas fa-location-crosshairs"></i>
                       </button>
                     }
-                    <button
-                      type="button"
-                      class="btn btn-ghost btn-icon"
-                      title="Editar nodo"
-                      (click)="openEdit(node)"
-                    >
-                      <i class="fas fa-pen"></i>
-                    </button>
-                    <button
-                      type="button"
-                      class="btn btn-ghost btn-icon"
-                      style="color: var(--danger)"
-                      title="Eliminar nodo"
-                      (click)="confirmDelete(node)"
-                    >
-                      <i class="fas fa-trash"></i>
-                    </button>
+                    @if (canEditNode()) {
+                      <button
+                        type="button"
+                        class="btn btn-ghost btn-icon"
+                        title="Editar nodo"
+                        (click)="openEdit(node)"
+                      >
+                        <i class="fas fa-pen"></i>
+                      </button>
+                    }
+                    @if (canDeleteNode()) {
+                      <button
+                        type="button"
+                        class="btn btn-ghost btn-icon"
+                        style="color: var(--danger)"
+                        title="Eliminar nodo"
+                        (click)="confirmDelete(node)"
+                      >
+                        <i class="fas fa-trash"></i>
+                      </button>
+                    }
                   </td>
                 </tr>
               }

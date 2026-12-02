@@ -12,9 +12,11 @@
     >
       <i class="fas fa-rotate"></i> Actualizar
     </button>
-    <button appRipple type="button" class="btn btn-grad btn-sm" (click)="openCreate()">
-      <i class="fas fa-plus"></i> Ingresar equipo
-    </button>
+    @if (canCreateEquipment()) {
+      <button appRipple type="button" class="btn btn-grad btn-sm" (click)="openCreate()">
+        <i class="fas fa-plus"></i> Ingresar equipo
+      </button>
+    }
   </app-page-head>
 
   <div class="stats-grid">
@@ -139,28 +141,32 @@
                 <td><span class="badge {{ statusLabel(item.status).badge }}">{{ statusLabel(item.status).text }}</span></td>
                 <td>{{ clientName(item.assignedClientId) || '—' }}</td>
                 <td class="actions">
-                  @if (item.status === 'IN_STOCK') {
+                  @if (item.status === 'IN_STOCK' && canAssignEquipment()) {
                     <button type="button" class="btn btn-outline btn-sm" (click)="openAssign(item)">
                       <i class="fas fa-user-plus"></i> Asignar
                     </button>
                   }
-                  <button
-                    type="button"
-                    class="btn btn-ghost btn-icon"
-                    title="Editar equipo"
-                    (click)="openEdit(item)"
-                  >
-                    <i class="fas fa-pen"></i>
-                  </button>
-                  <button
-                    type="button"
-                    class="btn btn-ghost btn-icon"
-                    style="color: var(--danger)"
-                    title="Eliminar equipo"
-                    (click)="confirmDelete(item)"
-                  >
-                    <i class="fas fa-trash"></i>
-                  </button>
+                  @if (canEditEquipment()) {
+                    <button
+                      type="button"
+                      class="btn btn-ghost btn-icon"
+                      title="Editar equipo"
+                      (click)="openEdit(item)"
+                    >
+                      <i class="fas fa-pen"></i>
+                    </button>
+                  }
+                  @if (canDeleteEquipment()) {
+                    <button
+                      type="button"
+                      class="btn btn-ghost btn-icon"
+                      style="color: var(--danger)"
+                      title="Eliminar equipo"
+                      (click)="confirmDelete(item)"
+                    >
+                      <i class="fas fa-trash"></i>
+                    </button>
+                  }
                 </td>
               </tr>
             }

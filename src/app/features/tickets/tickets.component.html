@@ -12,9 +12,11 @@
     >
       <i class="fas fa-rotate"></i> Actualizar
     </button>
-    <button appRipple type="button" class="btn btn-grad btn-sm" (click)="openCreate()">
-      <i class="fas fa-plus"></i> Nuevo ticket
-    </button>
+    @if (canCreateTicket()) {
+      <button appRipple type="button" class="btn btn-grad btn-sm" (click)="openCreate()">
+        <i class="fas fa-plus"></i> Nuevo ticket
+      </button>
+    }
   </app-page-head>
 
   <div class="stats-grid">
@@ -155,69 +157,77 @@
                 <td><span class="badge {{ statusLabel(ticket.status).badge }}">{{ statusLabel(ticket.status).text }}</span></td>
                 <td class="actions">
                   @if (ticket.status === 'OPEN') {
-                    <button
-                      type="button"
-                      class="btn btn-ghost btn-icon"
-                      title="Asignar tecnico"
-                      (click)="openAssign(ticket)"
-                    >
-                      <i class="fas fa-user-gear"></i>
-                    </button>
-                    <button
-                      type="button"
-                      class="btn btn-outline btn-sm"
-                      [disabled]="busyId() === ticket.id"
-                      title="Iniciar atencion del ticket"
-                      (click)="startTicket(ticket)"
-                    >
-                      <i class="fas fa-play"></i> Iniciar
-                    </button>
-                  } @else if (ticket.status === 'IN_PROGRESS') {
-                    <button
-                      type="button"
-                      class="btn btn-ghost btn-icon"
-                      title="Reasignar tecnico"
-                      (click)="openAssign(ticket)"
-                    >
-                      <i class="fas fa-user-gear"></i>
-                    </button>
-
-                    @if (!ticket.startedAt) {
+                    @if (canAssignTicket()) {
                       <button
                         type="button"
-                        class="btn btn-accent btn-sm"
-                        [disabled]="busyId() === ticket.id"
-                        (click)="startTicket(ticket)"
+                        class="btn btn-ghost btn-icon"
+                        title="Asignar tecnico"
+                        (click)="openAssign(ticket)"
                       >
-                        <i class="fas fa-play"></i> Iniciar ticket
+                        <i class="fas fa-user-gear"></i>
                       </button>
-                    } @else if (!ticket.finishedAt) {
+                    }
+                    @if (canManageTicket()) {
                       <button
                         type="button"
                         class="btn btn-outline btn-sm"
                         [disabled]="busyId() === ticket.id"
-                        (click)="finishTicket(ticket)"
+                        title="Iniciar atencion del ticket"
+                        (click)="startTicket(ticket)"
                       >
-                        <i class="fas fa-stop"></i> Terminar ticket
+                        <i class="fas fa-play"></i> Iniciar
+                      </button>
+                    }
+                  } @else if (ticket.status === 'IN_PROGRESS') {
+                    @if (canAssignTicket()) {
+                      <button
+                        type="button"
+                        class="btn btn-ghost btn-icon"
+                        title="Reasignar tecnico"
+                        (click)="openAssign(ticket)"
+                      >
+                        <i class="fas fa-user-gear"></i>
                       </button>
                     }
 
-                    <button
-                      type="button"
-                      class="btn btn-sm"
-                      [class.btn-grad]="canResolve(ticket)"
-                      [class.btn-outline]="!canResolve(ticket)"
-                      [disabled]="!canResolve(ticket) || busyId() === ticket.id"
-                      [title]="
-                        canResolve(ticket)
-                          ? 'Marcar resuelto'
-                          : 'Primero debes pulsar Terminar ticket'
-                      "
-                      (click)="resolve(ticket)"
-                    >
-                      <i class="fas fa-check"></i> Marcar resuelto
-                    </button>
-                  } @else if (ticket.status === 'RESOLVED') {
+                    @if (canManageTicket()) {
+                      @if (!ticket.startedAt) {
+                        <button
+                          type="button"
+                          class="btn btn-accent btn-sm"
+                          [disabled]="busyId() === ticket.id"
+                          (click)="startTicket(ticket)"
+                        >
+                          <i class="fas fa-play"></i> Iniciar ticket
+                        </button>
+                      } @else if (!ticket.finishedAt) {
+                        <button
+                          type="button"
+                          class="btn btn-outline btn-sm"
+                          [disabled]="busyId() === ticket.id"
+                          (click)="finishTicket(ticket)"
+                        >
+                          <i class="fas fa-stop"></i> Terminar ticket
+                        </button>
+                      }
+
+                      <button
+                        type="button"
+                        class="btn btn-sm"
+                        [class.btn-grad]="canResolve(ticket)"
+                        [class.btn-outline]="!canResolve(ticket)"
+                        [disabled]="!canResolve(ticket) || busyId() === ticket.id"
+                        [title]="
+                          canResolve(ticket)
+                            ? 'Marcar resuelto'
+                            : 'Primero debes pulsar Terminar ticket'
+                        "
+                        (click)="resolve(ticket)"
+                      >
+                        <i class="fas fa-check"></i> Marcar resuelto
+                      </button>
+                    }
+                  } @else if (ticket.status === 'RESOLVED' && canManageTicket()) {
                     <button
                       type="button"
                       class="btn btn-outline btn-sm"

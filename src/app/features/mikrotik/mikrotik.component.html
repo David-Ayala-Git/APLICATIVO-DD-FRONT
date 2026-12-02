@@ -12,9 +12,11 @@
     >
       <i class="fas fa-rotate"></i> Sincronizar
     </button>
-    <button appRipple type="button" class="btn btn-grad btn-sm" (click)="openAddRouter()">
-      <i class="fas fa-plus"></i> Anadir router
-    </button>
+    @if (canCreateRouter()) {
+      <button appRipple type="button" class="btn btn-grad btn-sm" (click)="openAddRouter()">
+        <i class="fas fa-plus"></i> Anadir router
+      </button>
+    }
   </app-page-head>
 
   <div class="stats-grid">
@@ -122,7 +124,12 @@
           operacion en la bitacora de auditoria.
         </p>
 
-        @if (routers.value().length === 0) {
+        @if (!canRunActions()) {
+          <div class="alert alert-info">
+            <i class="fas fa-lock"></i>
+            <span>Tu rol solo tiene permiso de lectura sobre los routers MikroTik.</span>
+          </div>
+        } @else if (routers.value().length === 0) {
           <div class="alert alert-warning">
             <i class="fas fa-circle-info"></i>
             <span>Vincula al menos un router para poder ejecutar acciones.</span>

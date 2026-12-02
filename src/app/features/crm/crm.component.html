@@ -12,18 +12,22 @@
     >
       <i class="fas fa-rotate"></i> Actualizar
     </button>
-    <button
-      appRipple
-      type="button"
-      class="btn btn-accent btn-sm"
-      title="Importar varios clientes desde un archivo CSV o Excel (.xlsx)"
-      (click)="openBulkModal()"
-    >
-      <i class="fas fa-file-arrow-up"></i> Cargue masivo
-    </button>
-    <button appRipple type="button" class="btn btn-grad btn-sm" (click)="openCreate()">
-      <i class="fas fa-plus"></i> Nuevo cliente
-    </button>
+    @if (canBulkImport()) {
+      <button
+        appRipple
+        type="button"
+        class="btn btn-accent btn-sm"
+        title="Importar varios clientes desde un archivo CSV o Excel (.xlsx)"
+        (click)="openBulkModal()"
+      >
+        <i class="fas fa-file-arrow-up"></i> Cargue masivo
+      </button>
+    }
+    @if (canCreate()) {
+      <button appRipple type="button" class="btn btn-grad btn-sm" (click)="openCreate()">
+        <i class="fas fa-plus"></i> Nuevo cliente
+      </button>
+    }
   </app-page-head>
 
   <div class="stats-grid">
@@ -129,14 +133,16 @@
                 <td><app-status-badge [label]="statusLabel(client.status)" /></td>
                 <td>{{ client.phone || '—' }}</td>
                 <td class="actions">
-                  <button
-                    type="button"
-                    class="btn btn-ghost btn-icon"
-                    title="Editar cliente"
-                    (click)="openEdit(client)"
-                  >
-                    <i class="fas fa-pen"></i>
-                  </button>
+                  @if (canEdit()) {
+                    <button
+                      type="button"
+                      class="btn btn-ghost btn-icon"
+                      title="Editar cliente"
+                      (click)="openEdit(client)"
+                    >
+                      <i class="fas fa-pen"></i>
+                    </button>
+                  }
                 </td>
               </tr>
             }

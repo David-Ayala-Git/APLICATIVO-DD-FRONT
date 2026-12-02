@@ -6,6 +6,7 @@ import { catchError, of } from 'rxjs';
 import { CrmApi, NetworkApi } from '../../core/api';
 import { Client, Equipment, EquipmentStatus, EquipmentType } from '../../core/models';
 import { collection } from '../../core/state/collection';
+import { TenantService } from '../../core/state/tenant.service';
 import { describeHttpError } from '../../core/ui/http-error';
 import { ToastService } from '../../core/ui/toast.service';
 import { AsyncStateComponent } from '../../shared/components/async-state.component';
@@ -41,6 +42,12 @@ export class InventoryComponent {
   private readonly crm = inject(CrmApi);
   private readonly toast = inject(ToastService);
   private readonly fb = inject(FormBuilder);
+  private readonly tenantService = inject(TenantService);
+
+  protected readonly canCreateEquipment = this.tenantService.can('inventory:create');
+  protected readonly canEditEquipment = this.tenantService.can('inventory:edit');
+  protected readonly canAssignEquipment = this.tenantService.can('inventory:assign');
+  protected readonly canDeleteEquipment = this.tenantService.can('inventory:delete');
 
   protected readonly equipment = collection(() => this.api.equipment(), [] as Equipment[]);
   protected readonly clients = collection(

@@ -12,12 +12,16 @@
     >
       <i class="fas fa-rotate"></i> Actualizar
     </button>
-    <button appRipple type="button" class="btn btn-outline btn-sm" (click)="openAddTechnician()">
-      <i class="fas fa-user-plus"></i> Agregar tecnico
-    </button>
-    <button appRipple type="button" class="btn btn-grad btn-sm" (click)="openAddOrder()">
-      <i class="fas fa-plus"></i> Orden de trabajo
-    </button>
+    @if (canManageTechnicians()) {
+      <button appRipple type="button" class="btn btn-outline btn-sm" (click)="openAddTechnician()">
+        <i class="fas fa-user-plus"></i> Agregar tecnico
+      </button>
+    }
+    @if (canCreateOrder()) {
+      <button appRipple type="button" class="btn btn-grad btn-sm" (click)="openAddOrder()">
+        <i class="fas fa-plus"></i> Orden de trabajo
+      </button>
+    }
   </app-page-head>
 
   <div class="grid-2">
@@ -67,7 +71,7 @@
                     [class.badge-violet]="tech.status === status.value"
                     [class.badge-gray]="tech.status !== status.value"
                     style="cursor: pointer; border: none; font-family: inherit"
-                    [disabled]="busyId() === tech.id"
+                    [disabled]="busyId() === tech.id || !canManageTechnicians()"
                     [title]="'Marcar como ' + status.text"
                     (click)="setStatus(tech, status.value)"
                   >
@@ -234,7 +238,7 @@
                   </span>
                 </td>
                 <td class="actions">
-                  @if (order.status !== 'COMPLETED' && order.status !== 'CANCELLED') {
+                  @if (canManageOrder() && order.status !== 'COMPLETED' && order.status !== 'CANCELLED') {
                     @if (!order.startedAt) {
                       <button
                         type="button"
@@ -263,23 +267,27 @@
                       </button>
                     }
                   }
-                  <button
-                    type="button"
-                    class="btn btn-ghost btn-icon"
-                    title="Editar orden"
-                    (click)="openEditOrder(order)"
-                  >
-                    <i class="fas fa-pen"></i>
-                  </button>
-                  <button
-                    type="button"
-                    class="btn btn-ghost btn-icon"
-                    style="color: var(--danger)"
-                    title="Eliminar orden"
-                    (click)="confirmDeleteOrder(order)"
-                  >
-                    <i class="fas fa-trash"></i>
-                  </button>
+                  @if (canManageOrder()) {
+                    <button
+                      type="button"
+                      class="btn btn-ghost btn-icon"
+                      title="Editar orden"
+                      (click)="openEditOrder(order)"
+                    >
+                      <i class="fas fa-pen"></i>
+                    </button>
+                  }
+                  @if (canDeleteOrder()) {
+                    <button
+                      type="button"
+                      class="btn btn-ghost btn-icon"
+                      style="color: var(--danger)"
+                      title="Eliminar orden"
+                      (click)="confirmDeleteOrder(order)"
+                    >
+                      <i class="fas fa-trash"></i>
+                    </button>
+                  }
                 </td>
               </tr>
             }

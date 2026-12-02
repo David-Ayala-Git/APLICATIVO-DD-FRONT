@@ -4,6 +4,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { CommsApi } from '../../core/api';
 import { AiAgent } from '../../core/models';
 import { collection } from '../../core/state/collection';
+import { TenantService } from '../../core/state/tenant.service';
 import { describeHttpError } from '../../core/ui/http-error';
 import { ToastService } from '../../core/ui/toast.service';
 import { AsyncStateComponent } from '../../shared/components/async-state.component';
@@ -32,6 +33,10 @@ export class AiComponent {
   private readonly api = inject(CommsApi);
   private readonly toast = inject(ToastService);
   private readonly fb = inject(FormBuilder);
+  private readonly tenantService = inject(TenantService);
+
+  protected readonly canCreateAgent = this.tenantService.can('ai:create');
+  protected readonly canChat = this.tenantService.can('ai:chat');
 
   protected readonly agents = collection(() => this.api.agents(), [] as AiAgent[]);
 

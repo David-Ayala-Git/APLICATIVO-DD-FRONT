@@ -15,6 +15,7 @@ import { filter } from 'rxjs';
 
 import { canAccessPage } from '../../core/auth/access';
 import { AuthService } from '../../core/auth/auth.service';
+import { hasPagePermission } from '../../core/auth/permissions';
 import { PlatformPulseService } from '../../core/state/platform-pulse.service';
 import { AppThemeMode, applyAppTheme, loadAppTheme } from '../../core/state/sidebar-theme';
 import { TenantService } from '../../core/state/tenant.service';
@@ -53,12 +54,11 @@ export class ShellComponent implements OnInit {
     const role = this.auth.role();
     const tenant = this.tenantService.tenant();
     const permissions = this.tenantService.effectivePermissions();
-    const allowed = permissions ? new Set([...permissions, 'dashboard']) : null;
     return this.nav
       .map((section) => ({
         ...section,
         items: section.items.filter(
-          (i) => canAccessPage(i.path, role, tenant) && (!allowed || allowed.has(i.path)),
+          (i) => canAccessPage(i.path, role, tenant) && hasPagePermission(permissions, i.path),
         ),
       }))
       .filter((section) => section.items.length > 0);

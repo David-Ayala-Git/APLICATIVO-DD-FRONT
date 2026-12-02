@@ -12,9 +12,11 @@
     >
       <i class="fas fa-rotate"></i> Actualizar
     </button>
-    <button appRipple type="button" class="btn btn-grad btn-sm" (click)="openCreate()">
-      <i class="fas fa-plus"></i> Nuevo agente
-    </button>
+    @if (canCreateAgent()) {
+      <button appRipple type="button" class="btn btn-grad btn-sm" (click)="openCreate()">
+        <i class="fas fa-plus"></i> Nuevo agente
+      </button>
+    }
   </app-page-head>
 
   <div class="card" style="margin-bottom: 1rem">
@@ -81,14 +83,16 @@
 
           <span class="mod-tag">Canal: {{ channelText(agent.channel) }}</span>
 
-          <button
-            appRipple
-            type="button"
-            class="btn btn-outline btn-sm"
-            (click)="openChat(agent)"
-          >
-            <i class="fas fa-comments"></i> Probar en consola
-          </button>
+          @if (canChat()) {
+            <button
+              appRipple
+              type="button"
+              class="btn btn-outline btn-sm"
+              (click)="openChat(agent)"
+            >
+              <i class="fas fa-comments"></i> Probar en consola
+            </button>
+          }
         </div>
       }
     </div>

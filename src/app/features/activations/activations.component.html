@@ -170,24 +170,26 @@
                   }
                 </td>
                 <td class="actions">
-                  <button
-                    type="button"
-                    class="btn btn-danger btn-sm"
-                    title="Deshabilitar el PPPoE secret en el router"
-                    (click)="openNetworkAction('cut', row.client)"
-                  >
-                    <i class="fas fa-ban"></i> Cortar en red
-                  </button>
-                  @if (row.client.status === 'ACTIVE') {
+                  @if (canCut()) {
                     <button
                       type="button"
-                      class="btn btn-outline btn-sm"
-                      title="Solo cambia el estado en el CRM"
-                      [disabled]="busyId() === row.client.id"
-                      (click)="setCrmStatus(row.client, 'SUSPENDED')"
+                      class="btn btn-danger btn-sm"
+                      title="Deshabilitar el PPPoE secret en el router"
+                      (click)="openNetworkAction('cut', row.client)"
                     >
-                      Suspender en CRM
+                      <i class="fas fa-ban"></i> Cortar en red
                     </button>
+                    @if (row.client.status === 'ACTIVE') {
+                      <button
+                        type="button"
+                        class="btn btn-outline btn-sm"
+                        title="Solo cambia el estado en el CRM"
+                        [disabled]="busyId() === row.client.id"
+                        (click)="setCrmStatus(row.client, 'SUSPENDED')"
+                      >
+                        Suspender en CRM
+                      </button>
+                    }
                   }
                 </td>
               </tr>
@@ -234,21 +236,23 @@
                   <div class="cell-sub">{{ client.onuSerial || 'Sin ONU' }}</div>
                 </td>
                 <td class="actions">
-                  <button
-                    type="button"
-                    class="btn btn-success btn-sm"
-                    (click)="openNetworkAction('enable', client)"
-                  >
-                    <i class="fas fa-play"></i> Reactivar en red
-                  </button>
-                  <button
-                    type="button"
-                    class="btn btn-outline btn-sm"
-                    [disabled]="busyId() === client.id"
-                    (click)="setCrmStatus(client, 'ACTIVE')"
-                  >
-                    Activar en CRM
-                  </button>
+                  @if (canEnable()) {
+                    <button
+                      type="button"
+                      class="btn btn-success btn-sm"
+                      (click)="openNetworkAction('enable', client)"
+                    >
+                      <i class="fas fa-play"></i> Reactivar en red
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-outline btn-sm"
+                      [disabled]="busyId() === client.id"
+                      (click)="setCrmStatus(client, 'ACTIVE')"
+                    >
+                      Activar en CRM
+                    </button>
+                  }
                 </td>
               </tr>
             }

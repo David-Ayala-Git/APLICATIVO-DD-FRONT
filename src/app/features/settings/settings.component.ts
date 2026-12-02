@@ -12,6 +12,13 @@ import {
 } from '../../core/auth/access';
 import { AuthService } from '../../core/auth/auth.service';
 import {
+  buildPresetEditorPermissions,
+  expandPermissionsForEditor,
+  pageActions,
+  serializeEditorPermissions,
+  summarizeStoredPermissions,
+} from '../../core/auth/permissions';
+import {
   AiAgent,
   CustomRole,
   MikrotikRouter,
@@ -129,9 +136,28 @@ export class SettingsComponent {
   protected readonly roleEnabled = signal(true);
   /** Roles habilitados del proveedor elegido en el modal "Nuevo usuario". */
   protected readonly userModalRoles = signal<CustomRole[]>([]);
-  /** Permisos marcados en el formulario de rol; aparte del FormGroup porque son
-   *  un conjunto de casillas, no un control reactivo convencional. */
+  /** Permisos marcados en el formulario de rol (paginas y sub-permisos granulares). */
   protected readonly selectedPermissions = signal<Set<string>>(new Set());
+  /** Modulos con el panel de acciones granulares desplegado dentro del editor de rol. */
+  protected readonly expandedModules = signal<Set<string>>(new Set());
+
+  protected readonly selectedModulesCount = computed(() => {
+    const sel = this.selectedPermissions();
+    return this.allNavPaths.filter((p) => sel.has(p)).length;
+  });
+
+  protected readonly selectedActionsCount = computed(() => {
+    const sel = this.selectedPermissions();
+    let count = 0;
+    for (const p of this.allNavPaths) {
+      for (const act of pageActions(p)) {
+        if (sel.has(act.key)) {
+          count++;
+        }
+      }
+    }
+    return count;
+  });
 
   protected readonly presetRoles: { value: Role; text: string }[] = [
     { value: 'ADMIN_ISP', text: 'Admin del ISP' },
@@ -154,7 +180,17 @@ export class SettingsComponent {
   /** Solo quien puede gestionar roles en el backend ve los controles aqui. */
   protected readonly canManageRoles = computed(() => {
     const role = this.auth.role();
-    return role === 'SUPER_ADMIN' || role === 'ADMIN_ISP';
+    return (role === 'SUPER_ADMIN' || role === 'ADMIN_ISP') && this.tenantService.hasAction('settings:roles');
+  });
+
+  protected readonly canCreateUsers = computed(() => {
+    const role = this.auth.role();
+    return (role === 'SUPER_ADMIN' || role === 'ADMIN_ISP') && this.tenantService.hasAction('settings:users');
+  });
+
+  protected readonly canEditBranding = computed(() => {
+    const role = this.auth.role();
+    return (role === 'SUPER_ADMIN' || role === 'ADMIN_ISP') && this.tenantService.hasAction('settings:branding');
   });
 
   protected readonly userForm = this.fb.nonNullable.group({
@@ -192,15 +228,14 @@ export class SettingsComponent {
           ? null
           : (customList.find((r) => matchesBaseRoleName(r.name, opt.value)) ?? null);
       const effectivePages = override
-        ? override.permissions.map((path) => {
-            const meta = this.pageLabel(path);
-            const fromBase = info.pages.find((p) => p.path === path);
+        ? summarizeStoredPermissions(override.permissions, (p) => this.pageLabel(p)).map((badge) => {
+            const fromBase = info.pages.find((p) => p.path === badge.page);
             return {
-              path,
-              label: meta.label,
-              icon: meta.icon,
-              mode: fromBase?.mode ?? ('full' as const),
-              modeLabel: fromBase?.modeLabel ?? 'Permitido',
+              path: badge.page,
+              label: badge.label,
+              icon: badge.icon,
+              mode: badge.mode,
+              modeLabel: badge.detail ?? fromBase?.modeLabel ?? 'Permitido',
               moduleEnabled: fromBase?.moduleEnabled ?? true,
             };
           })
@@ -281,7 +316,7 @@ export class SettingsComponent {
       brandPrimary: tenant?.brandPrimary ?? DEFAULT_BRAND_PRIMARY,
       brandAccent: tenant?.brandAccent ?? DEFAULT_BRAND_ACCENT,
     });
-    if (this.canManageRoles()) {
+    if (this.canEditBranding()) {
       this.brandForm.enable();
     } else {
       this.brandForm.disable();
@@ -559,6 +594,7 @@ export class SettingsComponent {
     }
     this.roleForm.reset({ name: '', description: '' });
     this.selectedPermissions.set(new Set(['dashboard']));
+    this.expandedModules.set(new Set(['crm']));
     this.roleEnabled.set(true);
     this.editingRole.set('new');
   }
@@ -568,7 +604,9 @@ export class SettingsComponent {
       return;
     }
     this.roleForm.reset({ name: role.name, description: role.description ?? '' });
-    this.selectedPermissions.set(new Set(role.permissions));
+    const expanded = expandPermissionsForEditor(role.permissions);
+    this.selectedPermissions.set(expanded);
+    this.expandedModules.set(this.computeInitialExpanded(expanded));
     this.roleEnabled.set(role.enabled !== false);
     this.editingRole.set(role);
   }
@@ -593,7 +631,12 @@ export class SettingsComponent {
       name: baseRoleDisplayName(role),
       description: summary.summary,
     });
-    this.selectedPermissions.set(new Set(summary.pages.map((p) => p.path)));
+    const preset = buildPresetEditorPermissions(
+      role,
+      summary.pages.map((p) => p.path),
+    );
+    this.selectedPermissions.set(preset);
+    this.expandedModules.set(this.computeInitialExpanded(preset));
     this.roleEnabled.set(true);
     this.editingRole.set('new');
   }
@@ -649,13 +692,95 @@ export class SettingsComponent {
     this.editingRole.set(null);
   }
 
+  protected actionsForPage(path: string) {
+    return pageActions(path);
+  }
+
+  protected rolePermissionBadges(permissions: string[]) {
+    return summarizeStoredPermissions(permissions, (p) => this.pageLabel(p));
+  }
+
+  protected isModuleExpanded(path: string): boolean {
+    return this.expandedModules().has(path);
+  }
+
+  protected toggleModuleExpand(path: string): void {
+    this.expandedModules.update((set) => {
+      const next = new Set(set);
+      if (next.has(path)) {
+        next.delete(path);
+      } else {
+        next.add(path);
+      }
+      return next;
+    });
+  }
+
+  protected toggleExpandAllModules(): void {
+    const expandable = this.allNavPaths.filter((p) => pageActions(p).length > 0);
+    const allOpen = expandable.every((p) => this.expandedModules().has(p));
+    this.expandedModules.set(allOpen ? new Set() : new Set(expandable));
+  }
+
+  protected areAllModulesExpanded(): boolean {
+    const expandable = this.allNavPaths.filter((p) => pageActions(p).length > 0);
+    return expandable.length > 0 && expandable.every((p) => this.expandedModules().has(p));
+  }
+
+  protected moduleActionStats(path: string): {
+    total: number;
+    selected: number;
+    pageChecked: boolean;
+  } {
+    const current = this.selectedPermissions();
+    const actions = pageActions(path);
+    const selected = actions.filter((a) => current.has(a.key)).length;
+    return {
+      total: actions.length,
+      selected,
+      pageChecked: current.has(path),
+    };
+  }
+
   protected togglePermission(key: string, checked: boolean): void {
+    const actions = pageActions(key);
     this.selectedPermissions.update((set) => {
       const next = new Set(set);
       if (checked) {
         next.add(key);
+        for (const act of actions) {
+          next.add(act.key);
+        }
       } else {
         next.delete(key);
+        for (const act of actions) {
+          next.delete(act.key);
+        }
+      }
+      return next;
+    });
+  }
+
+  protected toggleActionPermission(page: string, actionKey: string, checked: boolean): void {
+    this.selectedPermissions.update((set) => {
+      const next = new Set(set);
+      if (checked) {
+        next.add(page);
+        next.add(actionKey);
+      } else {
+        next.delete(actionKey);
+      }
+      return next;
+    });
+  }
+
+  protected setModuleReadOnly(page: string): void {
+    const actions = pageActions(page);
+    this.selectedPermissions.update((set) => {
+      const next = new Set(set);
+      next.add(page);
+      for (const act of actions) {
+        next.delete(act.key);
       }
       return next;
     });
@@ -667,11 +792,23 @@ export class SettingsComponent {
 
   protected applyBaseRolePreset(role: Role): void {
     const summary = getRolePermissionSummary(role, this.managedRoleTenant());
-    this.selectedPermissions.set(new Set(summary.pages.map((p) => p.path)));
+    const preset = buildPresetEditorPermissions(
+      role,
+      summary.pages.map((p) => p.path),
+    );
+    this.selectedPermissions.set(preset);
+    this.expandedModules.set(this.computeInitialExpanded(preset));
   }
 
   protected selectAllPermissions(): void {
-    this.selectedPermissions.set(new Set(this.allNavPaths));
+    const all = new Set<string>();
+    for (const path of this.allNavPaths) {
+      all.add(path);
+      for (const act of pageActions(path)) {
+        all.add(act.key);
+      }
+    }
+    this.selectedPermissions.set(all);
   }
 
   protected clearAllPermissions(): void {
@@ -680,7 +817,12 @@ export class SettingsComponent {
 
   protected isSectionAllSelected(items: { path: string }[]): boolean {
     const current = this.selectedPermissions();
-    return items.every((item) => current.has(item.path));
+    return items.every((item) => {
+      if (!current.has(item.path)) {
+        return false;
+      }
+      return pageActions(item.path).every((a) => current.has(a.key));
+    });
   }
 
   protected toggleSectionPermissions(items: { path: string }[]): void {
@@ -688,14 +830,39 @@ export class SettingsComponent {
     this.selectedPermissions.update((set) => {
       const next = new Set(set);
       for (const item of items) {
+        const actions = pageActions(item.path);
         if (selectAll) {
           next.add(item.path);
+          for (const act of actions) {
+            next.add(act.key);
+          }
         } else {
           next.delete(item.path);
+          for (const act of actions) {
+            next.delete(act.key);
+          }
         }
       }
       return next;
     });
+  }
+
+  private computeInitialExpanded(selected: Set<string>): Set<string> {
+    const open = new Set<string>();
+    for (const path of this.allNavPaths) {
+      const actions = pageActions(path);
+      if (actions.length === 0 || !selected.has(path)) {
+        continue;
+      }
+      const checkedCount = actions.filter((a) => selected.has(a.key)).length;
+      if (checkedCount < actions.length) {
+        open.add(path);
+      }
+    }
+    if (open.size === 0 && selected.has('crm')) {
+      open.add('crm');
+    }
+    return open;
   }
 
   protected saveRole(): void {
@@ -706,7 +873,7 @@ export class SettingsComponent {
       return;
     }
     const raw = this.roleForm.getRawValue();
-    const permissions = [...this.selectedPermissions()];
+    const permissions = serializeEditorPermissions(this.selectedPermissions(), this.allNavPaths);
     this.saving.set(true);
 
     const request$ =

@@ -14,6 +14,7 @@ import {
   WorkOrderType,
 } from '../../core/models';
 import { collection } from '../../core/state/collection';
+import { TenantService } from '../../core/state/tenant.service';
 import { describeHttpError } from '../../core/ui/http-error';
 import { ToastService } from '../../core/ui/toast.service';
 import { AsyncStateComponent } from '../../shared/components/async-state.component';
@@ -61,6 +62,12 @@ export class TechniciansComponent {
   private readonly crm = inject(CrmApi);
   private readonly toast = inject(ToastService);
   private readonly fb = inject(FormBuilder);
+  private readonly tenantService = inject(TenantService);
+
+  protected readonly canManageTechnicians = this.tenantService.can('technicians:create');
+  protected readonly canCreateOrder = this.tenantService.can('technicians:create_order');
+  protected readonly canManageOrder = this.tenantService.can('technicians:manage_order');
+  protected readonly canDeleteOrder = this.tenantService.can('technicians:delete_order');
 
   protected readonly technicians = collection(() => this.api.technicians(), [] as Technician[]);
   protected readonly orders = collection(() => this.api.workOrders(), [] as WorkOrder[]);

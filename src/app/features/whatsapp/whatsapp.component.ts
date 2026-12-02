@@ -5,6 +5,7 @@ import { catchError, of } from 'rxjs';
 import { CommsApi, CrmApi } from '../../core/api';
 import { Client, WhatsappMessage } from '../../core/models';
 import { collection } from '../../core/state/collection';
+import { TenantService } from '../../core/state/tenant.service';
 import { describeHttpError } from '../../core/ui/http-error';
 import { ToastService } from '../../core/ui/toast.service';
 import { AsyncStateComponent } from '../../shared/components/async-state.component';
@@ -43,6 +44,9 @@ export class WhatsappComponent {
   private readonly crm = inject(CrmApi);
   private readonly toast = inject(ToastService);
   private readonly fb = inject(FormBuilder);
+  private readonly tenantService = inject(TenantService);
+
+  protected readonly canSend = this.tenantService.can('whatsapp:send');
 
   protected readonly messages = collection(() => this.api.messages(), [] as WhatsappMessage[]);
   protected readonly clients = collection(

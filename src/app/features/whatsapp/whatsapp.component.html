@@ -12,9 +12,11 @@
     >
       <i class="fas fa-rotate"></i> Actualizar
     </button>
-    <button appRipple type="button" class="btn btn-grad btn-sm" (click)="openCompose()">
-      <i class="fas fa-paper-plane"></i> Enviar plantilla
-    </button>
+    @if (canSend()) {
+      <button appRipple type="button" class="btn btn-grad btn-sm" (click)="openCompose()">
+        <i class="fas fa-paper-plane"></i> Enviar plantilla
+      </button>
+    }
   </app-page-head>
 
   <div class="card" style="overflow: hidden">
@@ -95,13 +97,15 @@
                 <div class="cell-main">{{ active()!.clientName }}</div>
                 <div class="cell-sub mono">{{ active()!.phone }}</div>
               </div>
-              <button
-                type="button"
-                class="btn btn-outline btn-sm ml-auto"
-                (click)="openCompose(active()!.phone)"
-              >
-                <i class="fas fa-file-lines"></i> Plantilla
-              </button>
+              @if (canSend()) {
+                <button
+                  type="button"
+                  class="btn btn-outline btn-sm ml-auto"
+                  (click)="openCompose(active()!.phone)"
+                >
+                  <i class="fas fa-file-lines"></i> Plantilla
+                </button>
+              }
             </div>
 
             <div class="wa-msgs">
@@ -129,14 +133,16 @@
                   mensaje del cliente. Desde la consola se envian plantillas aprobadas.
                 </span>
               </div>
-              <button
-                appRipple
-                type="button"
-                class="btn btn-success"
-                (click)="openCompose(active()!.phone)"
-              >
-                <i class="fas fa-paper-plane"></i> Enviar
-              </button>
+              @if (canSend()) {
+                <button
+                  appRipple
+                  type="button"
+                  class="btn btn-success"
+                  (click)="openCompose(active()!.phone)"
+                >
+                  <i class="fas fa-paper-plane"></i> Enviar
+                </button>
+              }
             </div>
           }
         </div>

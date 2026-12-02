@@ -12,7 +12,7 @@
     >
       <i class="fas fa-rotate"></i> Actualizar
     </button>
-    @if (canManagePlans()) {
+    @if (canCreatePlan()) {
       <button appRipple type="button" class="btn btn-grad btn-sm" (click)="openCreate()">
         <i class="fas fa-plus"></i> Nuevo plan
       </button>
@@ -135,33 +135,39 @@
               <b>{{ cop(row.plan.price) }}<small>/mes</small></b>
             </div>
 
-            @if (canManagePlans()) {
+            @if (canEditPlan() || canTogglePlan() || canDeletePlan()) {
               <div class="plan-glass-actions">
-                <button
-                  type="button"
-                  class="plan-glass-pill-btn"
-                  (click)="openEdit(row.plan)"
-                >
-                  <i class="fas fa-pen"></i> Editar
-                </button>
-                <button
-                  type="button"
-                  class="plan-glass-icon-btn"
-                  [title]="row.enabled ? 'Deshabilitar plan' : 'Habilitar plan'"
-                  [disabled]="busyPlanId() === row.plan.id"
-                  (click)="toggleStatus(row.plan)"
-                >
-                  <i class="fas" [class.fa-ban]="row.enabled" [class.fa-circle-check]="!row.enabled"></i>
-                </button>
-                <button
-                  type="button"
-                  class="plan-glass-icon-btn danger"
-                  title="Eliminar plan"
-                  [disabled]="busyPlanId() === row.plan.id"
-                  (click)="deletePlan(row.plan)"
-                >
-                  <i class="fas fa-trash"></i>
-                </button>
+                @if (canEditPlan()) {
+                  <button
+                    type="button"
+                    class="plan-glass-pill-btn"
+                    (click)="openEdit(row.plan)"
+                  >
+                    <i class="fas fa-pen"></i> Editar
+                  </button>
+                }
+                @if (canTogglePlan()) {
+                  <button
+                    type="button"
+                    class="plan-glass-icon-btn"
+                    [title]="row.enabled ? 'Deshabilitar plan' : 'Habilitar plan'"
+                    [disabled]="busyPlanId() === row.plan.id"
+                    (click)="toggleStatus(row.plan)"
+                  >
+                    <i class="fas" [class.fa-ban]="row.enabled" [class.fa-circle-check]="!row.enabled"></i>
+                  </button>
+                }
+                @if (canDeletePlan()) {
+                  <button
+                    type="button"
+                    class="plan-glass-icon-btn danger"
+                    title="Eliminar plan"
+                    [disabled]="busyPlanId() === row.plan.id"
+                    (click)="deletePlan(row.plan)"
+                  >
+                    <i class="fas fa-trash"></i>
+                  </button>
+                }
               </div>
             }
           </section>

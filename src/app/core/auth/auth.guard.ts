@@ -6,6 +6,7 @@ import { TenantService } from '../state/tenant.service';
 import { ToastService } from '../ui/toast.service';
 import { canAccessPage } from './access';
 import { AuthService } from './auth.service';
+import { hasPagePermission } from './permissions';
 
 /** Protege el shell: sin JWT vigente, al login (guardando el destino). */
 export const authGuard: CanActivateFn = (_route, state) => {
@@ -33,8 +34,7 @@ export const pageGuard: CanActivateChildFn = (route) => {
   return tenants.ensureLoaded().pipe(
     map((tenant) => {
       const permissions = tenants.effectivePermissions();
-      const allowedByCustomRole =
-        !permissions || path === 'dashboard' || permissions.includes(path);
+      const allowedByCustomRole = hasPagePermission(permissions, path);
       if (canAccessPage(path, auth.role(), tenant) && allowedByCustomRole) {
         return true;
       }

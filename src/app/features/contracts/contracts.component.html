@@ -12,9 +12,11 @@
     >
       <i class="fas fa-rotate"></i> Actualizar
     </button>
-    <button appRipple type="button" class="btn btn-grad btn-sm" (click)="openCreate()">
-      <i class="fas fa-plus"></i> Nuevo contrato
-    </button>
+    @if (canCreateContract()) {
+      <button appRipple type="button" class="btn btn-grad btn-sm" (click)="openCreate()">
+        <i class="fas fa-plus"></i> Nuevo contrato
+      </button>
+    }
   </app-page-head>
 
   <div class="stats-grid">
@@ -120,7 +122,7 @@
                       <i class="fas fa-download"></i>
                     </a>
                   }
-                  @if (contract.status === 'DRAFT') {
+                  @if (contract.status === 'DRAFT' && canSignContract()) {
                     <button
                       type="button"
                       class="btn btn-accent btn-sm"

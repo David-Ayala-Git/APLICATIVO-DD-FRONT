@@ -6,6 +6,7 @@ import { catchError, of } from 'rxjs';
 import { CrmApi } from '../../core/api';
 import { Client, Contract, ContractStatus, Plan } from '../../core/models';
 import { collection } from '../../core/state/collection';
+import { TenantService } from '../../core/state/tenant.service';
 import { describeHttpError } from '../../core/ui/http-error';
 import { ToastService } from '../../core/ui/toast.service';
 import { AsyncStateComponent } from '../../shared/components/async-state.component';
@@ -41,6 +42,10 @@ export class ContractsComponent {
   private readonly api = inject(CrmApi);
   private readonly toast = inject(ToastService);
   private readonly fb = inject(FormBuilder);
+  private readonly tenantService = inject(TenantService);
+
+  protected readonly canCreateContract = this.tenantService.can('contracts:create');
+  protected readonly canSignContract = this.tenantService.can('contracts:sign');
 
   protected readonly contracts = collection(() => this.api.contracts(), [] as Contract[]);
   protected readonly clients = collection(

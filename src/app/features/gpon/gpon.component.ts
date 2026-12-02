@@ -5,6 +5,7 @@ import { catchError, of } from 'rxjs';
 import { CrmApi, NetworkApi } from '../../core/api';
 import { Client, Onu, OnuStatus, OnuVendor } from '../../core/models';
 import { collection } from '../../core/state/collection';
+import { TenantService } from '../../core/state/tenant.service';
 import { describeHttpError } from '../../core/ui/http-error';
 import { ToastService } from '../../core/ui/toast.service';
 import { AsyncStateComponent } from '../../shared/components/async-state.component';
@@ -40,6 +41,11 @@ export class GponComponent {
   private readonly crm = inject(CrmApi);
   private readonly toast = inject(ToastService);
   private readonly fb = inject(FormBuilder);
+  private readonly tenantService = inject(TenantService);
+
+  protected readonly canRegisterOnu = this.tenantService.can('gpon:register');
+  protected readonly canAuthorizeOnu = this.tenantService.can('gpon:authorize');
+  protected readonly canUpdateSignal = this.tenantService.can('gpon:signal');
 
   protected readonly onus = collection(() => this.api.onus(), [] as Onu[]);
   protected readonly clients = collection(

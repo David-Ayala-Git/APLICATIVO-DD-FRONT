@@ -579,10 +579,18 @@
                       </td>
                       <td>
                         <div class="role-perm-list">
-                          @for (key of role.permissions; track key) {
-                            <span class="role-perm-pill">
-                              <i class="{{ pageLabel(key).icon }}"></i>
-                              <span>{{ pageLabel(key).label }}</span>
+                          @for (badge of rolePermissionBadges(role.permissions); track badge.page) {
+                            <span
+                              class="role-perm-pill"
+                              [class.is-read]="badge.mode === 'read'"
+                              [class.is-partial]="badge.mode === 'partial'"
+                              [title]="badge.tooltip"
+                            >
+                              <i class="{{ badge.icon }}"></i>
+                              <span>{{ badge.label }}</span>
+                              @if (badge.detail) {
+                                <small>{{ badge.detail }}</small>
+                              }
                             </span>
                           }
                           @if (role.permissions.length === 0) {
@@ -648,7 +656,7 @@
               <option [value]="opt.value">{{ opt.text }}</option>
             }
           </select>
-          @if (canManageRoles()) {
+          @if (canCreateUsers()) {
             <button appRipple type="button" class="btn btn-grad btn-sm" (click)="openAddUser()">
               <i class="fas fa-user-plus"></i> Nuevo usuario
             </button>
@@ -930,10 +938,19 @@
       }
 
       <div class="row-wrap" style="justify-content: space-between; margin-bottom: 0.45rem">
-        <label style="font-size: 0.82rem; font-weight: 700; color: var(--text-primary)">
-          Permisos por modulo ({{ selectedPermissions().size }} de {{ allNavPaths.length }})
-        </label>
+        <div>
+          <label style="font-size: 0.82rem; font-weight: 700; color: var(--text-primary)">
+            Permisos por modulo y accion ({{ selectedModulesCount() }} de {{ allNavPaths.length }} modulos · {{ selectedActionsCount() }} acciones)
+          </label>
+          <div class="cell-sub">
+            Despliega cada modulo para activar o desactivar acciones puntuales (ej. solo crear clientes sin cargue masivo ni editar).
+          </div>
+        </div>
         <div class="row" style="gap: 0.35rem">
+          <button type="button" class="btn btn-ghost btn-sm" (click)="toggleExpandAllModules()">
+            <i class="fas" [class.fa-angles-up]="areAllModulesExpanded()" [class.fa-angles-down]="!areAllModulesExpanded()"></i>
+            {{ areAllModulesExpanded() ? 'Contraer acciones' : 'Ver todas las acciones' }}
+          </button>
           <button type="button" class="btn btn-outline btn-sm" (click)="selectAllPermissions()">
             Marcar todo
           </button>
@@ -973,15 +990,71 @@
               </button>
             </div>
             @for (item of section.items; track item.path) {
-              <label class="row" style="padding: 0.24rem 0; cursor: pointer; font-size: 0.84rem">
-                <input
-                  type="checkbox"
-                  [checked]="isPermissionChecked(item.path)"
-                  (change)="togglePermission(item.path, $any($event.target).checked)"
-                />
-                <i class="{{ item.icon }}" style="width: 18px; text-align: center; color: var(--text-muted)"></i>
-                <span>{{ item.label }}</span>
-              </label>
+              @let acts = actionsForPage(item.path);
+              @let stats = moduleActionStats(item.path);
+              <div class="role-module-item" [class.is-expanded]="isModuleExpanded(item.path)">
+                <div class="role-module-row">
+                  <label class="role-module-check">
+                    <input
+                      type="checkbox"
+                      [checked]="stats.pageChecked"
+                      [indeterminate]="stats.pageChecked && stats.total > 0 && stats.selected < stats.total"
+                      (change)="togglePermission(item.path, $any($event.target).checked)"
+                    />
+                    <i class="{{ item.icon }}" style="width: 18px; text-align: center; color: var(--text-muted)"></i>
+                    <span>{{ item.label }}</span>
+                  </label>
+
+                  @if (acts.length > 0) {
+                    <button
+                      type="button"
+                      class="role-module-expand"
+                      [class.is-partial]="stats.pageChecked && stats.selected > 0 && stats.selected < stats.total"
+                      [class.is-readonly]="stats.pageChecked && stats.selected === 0"
+                      [title]="isModuleExpanded(item.path) ? 'Ocultar permisos especificos' : 'Configurar permisos especificos'"
+                      (click)="toggleModuleExpand(item.path)"
+                    >
+                      @if (!stats.pageChecked) {
+                        <span>0/{{ stats.total }}</span>
+                      } @else if (stats.selected === 0) {
+                        <span>Solo lectura</span>
+                      } @else if (stats.selected === stats.total) {
+                        <span>Todo ({{ stats.total }})</span>
+                      } @else {
+                        <span>{{ stats.selected }}/{{ stats.total }}</span>
+                      }
+                      <i class="fas" [class.fa-chevron-up]="isModuleExpanded(item.path)" [class.fa-chevron-down]="!isModuleExpanded(item.path)"></i>
+                    </button>
+                  }
+                </div>
+
+                @if (acts.length > 0 && isModuleExpanded(item.path)) {
+                  <div class="role-subperms">
+                    <div class="role-subperms-head">
+                      <span class="cell-sub">Acciones permitidas en {{ item.label }}</span>
+                      @if (stats.pageChecked && stats.selected > 0) {
+                        <button
+                          type="button"
+                          class="role-subperms-link"
+                          (click)="setModuleReadOnly(item.path)"
+                        >
+                          Solo lectura
+                        </button>
+                      }
+                    </div>
+                    @for (act of acts; track act.key) {
+                      <label class="role-subperm-check">
+                        <input
+                          type="checkbox"
+                          [checked]="isPermissionChecked(act.key)"
+                          (change)="toggleActionPermission(item.path, act.key, $any($event.target).checked)"
+                        />
+                        <span>{{ act.label }}</span>
+                      </label>
+                    }
+                  </div>
+                }
+              </div>
             }
           </div>
         }

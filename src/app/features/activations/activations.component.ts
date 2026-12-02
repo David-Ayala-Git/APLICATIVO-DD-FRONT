@@ -6,6 +6,7 @@ import { catchError, of } from 'rxjs';
 import { BillingApi, CrmApi, NetworkApi } from '../../core/api';
 import { Client, Invoice, MikrotikRouter, ROUTEROS_ID_PATTERN } from '../../core/models';
 import { collection } from '../../core/state/collection';
+import { TenantService } from '../../core/state/tenant.service';
 import { describeHttpError } from '../../core/ui/http-error';
 import { ToastService } from '../../core/ui/toast.service';
 import { AsyncStateComponent } from '../../shared/components/async-state.component';
@@ -51,6 +52,10 @@ export class ActivationsComponent {
   private readonly network = inject(NetworkApi);
   private readonly toast = inject(ToastService);
   private readonly fb = inject(FormBuilder);
+  private readonly tenantService = inject(TenantService);
+
+  protected readonly canCut = this.tenantService.can('activations:cut');
+  protected readonly canEnable = this.tenantService.can('activations:enable');
 
   protected readonly invoices = collection(() => this.billing.invoices(), [] as Invoice[]);
   protected readonly clients = collection(() => this.crm.clients(), [] as Client[]);

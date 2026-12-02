@@ -6,6 +6,7 @@ import { catchError, firstValueFrom, of } from 'rxjs';
 import { CrmApi, NetworkApi } from '../../core/api';
 import { Client, ClientStatus, MikrotikRouter, Plan } from '../../core/models';
 import { collection } from '../../core/state/collection';
+import { TenantService } from '../../core/state/tenant.service';
 import { ToastService } from '../../core/ui/toast.service';
 import { describeHttpError } from '../../core/ui/http-error';
 import { AsyncStateComponent } from '../../shared/components/async-state.component';
@@ -52,6 +53,11 @@ export class CrmComponent {
   private readonly network = inject(NetworkApi);
   private readonly toast = inject(ToastService);
   private readonly fb = inject(FormBuilder);
+  private readonly tenantService = inject(TenantService);
+
+  protected readonly canCreate = this.tenantService.can('crm:create');
+  protected readonly canBulkImport = this.tenantService.can('crm:bulk_import');
+  protected readonly canEdit = this.tenantService.can('crm:edit');
 
   protected readonly clients = collection(() => this.api.clients(), [] as Client[]);
   protected readonly plans = collection(() => this.api.plans(), [] as Plan[]);
@@ -186,6 +192,9 @@ export class CrmComponent {
   }
 
   protected openCreate(): void {
+    if (!this.canCreate()) {
+      return;
+    }
     const fallbackNext = this.computeLocalNextCode();
     this.nextAutoCode.set(fallbackNext);
     this.codeMode.set('auto');
@@ -219,6 +228,9 @@ export class CrmComponent {
   }
 
   protected openEdit(client: Client): void {
+    if (!this.canEdit()) {
+      return;
+    }
     this.codeMode.set('manual');
     this.form.reset({
       clientCode: client.clientCode ?? '',
@@ -247,6 +259,9 @@ export class CrmComponent {
   // ---------- Cargue masivo de clientes ----------
 
   protected openBulkModal(): void {
+    if (!this.canBulkImport()) {
+      return;
+    }
     this.bulkFileName.set('');
     this.bulkParseError.set(null);
     this.bulkRows.set([]);

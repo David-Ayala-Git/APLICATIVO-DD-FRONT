@@ -1709,6 +1709,112 @@ tr:hover .avatar-sm,
   justify-content: center;
   gap: 0.5rem;
 }
+
+/* Permisos granulares por modulo y accion en el editor de roles */
+.role-module-item {
+  border-radius: 8px;
+  transition: background var(--t);
+}
+.role-module-item.is-expanded {
+  background: var(--surface, #fff);
+  border: 1px solid var(--border);
+  padding: 0.3rem 0.45rem 0.45rem;
+  margin: 0.25rem 0;
+}
+.role-module-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  padding: 0.22rem 0;
+}
+.role-module-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  cursor: pointer;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  flex: 1;
+  min-width: 0;
+}
+.role-module-expand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.16rem 0.48rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface, #fff);
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 0.69rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: border-color var(--t), color var(--t), background var(--t);
+}
+.role-module-expand:hover {
+  border-color: var(--brand-1);
+  color: var(--brand-1);
+}
+.role-module-expand.is-partial {
+  background: rgba(124, 58, 237, 0.1);
+  border-color: rgba(124, 58, 237, 0.35);
+  color: var(--brand-1);
+}
+.role-module-expand.is-readonly {
+  background: rgba(245, 158, 11, 0.12);
+  border-color: rgba(245, 158, 11, 0.35);
+  color: #b45309;
+}
+.role-subperms {
+  margin-top: 0.35rem;
+  padding: 0.45rem 0.55rem 0.25rem;
+  border-top: 1px dashed var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 0.22rem;
+}
+.role-subperms-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  margin-bottom: 0.15rem;
+}
+.role-subperms-head .cell-sub {
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+.role-subperms-link {
+  border: none;
+  background: none;
+  padding: 0;
+  font-family: inherit;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: var(--brand-1);
+  cursor: pointer;
+}
+.role-subperms-link:hover {
+  text-decoration: underline;
+}
+.role-subperm-check {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.16rem 0.2rem;
+  font-size: 0.79rem;
+  color: var(--text-secondary);
+  cursor: pointer;
+  border-radius: 6px;
+}
+.role-subperm-check:hover {
+  background: var(--surface-2);
+  color: var(--text-primary);
+}
 .nap-meter {
   display: flex;
   flex-direction: column;

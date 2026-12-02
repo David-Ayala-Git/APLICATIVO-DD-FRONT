@@ -74,6 +74,11 @@ export class PaymentsComponent {
     'billing',
     'manualPayments',
   );
+  protected readonly canRegisterPayment = computed(
+    () => this.manualPaymentsEnabled() && this.tenantService.hasAction('payments:register'),
+  );
+  protected readonly canEditPayment = this.tenantService.can('payments:edit');
+  protected readonly canDeletePayment = this.tenantService.can('payments:delete');
 
   protected readonly payments = collection(() => this.api.payments(), [] as Payment[]);
   protected readonly invoices = collection(
@@ -236,6 +241,9 @@ export class PaymentsComponent {
   }
 
   protected openRegister(): void {
+    if (!this.canRegisterPayment()) {
+      return;
+    }
     this.search.set('');
     this.selectedInvoiceId.set(null);
     this.methodValue.set('MANUAL');
@@ -248,6 +256,9 @@ export class PaymentsComponent {
   }
 
   protected openEdit(payment: Payment): void {
+    if (!this.canEditPayment()) {
+      return;
+    }
     this.editing.set(payment);
     this.editForm.reset({
       method: payment.method,
@@ -258,6 +269,9 @@ export class PaymentsComponent {
   }
 
   protected confirmDelete(payment: Payment): void {
+    if (!this.canDeletePayment()) {
+      return;
+    }
     this.deleting.set(payment);
   }
 

@@ -4,6 +4,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { NetworkApi } from '../../core/api';
 import { MikrotikRouter, ROUTEROS_ID_PATTERN, RouterStatus } from '../../core/models';
 import { collection } from '../../core/state/collection';
+import { TenantService } from '../../core/state/tenant.service';
 import { describeHttpError } from '../../core/ui/http-error';
 import { ToastService } from '../../core/ui/toast.service';
 import { AsyncStateComponent } from '../../shared/components/async-state.component';
@@ -43,6 +44,10 @@ export class MikrotikComponent {
   private readonly api = inject(NetworkApi);
   private readonly toast = inject(ToastService);
   private readonly fb = inject(FormBuilder);
+  private readonly tenantService = inject(TenantService);
+
+  protected readonly canCreateRouter = this.tenantService.can('mikrotik:create_router');
+  protected readonly canRunActions = this.tenantService.can('mikrotik:actions');
 
   protected readonly routers = collection(() => this.api.routers(), [] as MikrotikRouter[]);
 

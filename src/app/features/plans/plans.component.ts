@@ -6,6 +6,7 @@ import { CrmApi } from '../../core/api';
 import { AuthService } from '../../core/auth/auth.service';
 import { Client, Plan, Technology } from '../../core/models';
 import { collection } from '../../core/state/collection';
+import { TenantService } from '../../core/state/tenant.service';
 import { describeHttpError } from '../../core/ui/http-error';
 import { ToastService } from '../../core/ui/toast.service';
 import { AsyncStateComponent } from '../../shared/components/async-state.component';
@@ -35,6 +36,7 @@ type PlanStatusFilter = 'ALL' | 'ACTIVE' | 'DISABLED';
 export class PlansComponent {
   private readonly api = inject(CrmApi);
   private readonly auth = inject(AuthService);
+  private readonly tenantService = inject(TenantService);
   private readonly toast = inject(ToastService);
   private readonly fb = inject(FormBuilder);
 
@@ -52,6 +54,18 @@ export class PlansComponent {
   protected readonly planEnabled = signal(true);
 
   protected readonly canManagePlans = computed(() => this.auth.role() === 'ADMIN_ISP');
+  protected readonly canCreatePlan = computed(
+    () => this.canManagePlans() && this.tenantService.hasAction('plans:create'),
+  );
+  protected readonly canEditPlan = computed(
+    () => this.canManagePlans() && this.tenantService.hasAction('plans:edit'),
+  );
+  protected readonly canTogglePlan = computed(
+    () => this.canManagePlans() && this.tenantService.hasAction('plans:toggle'),
+  );
+  protected readonly canDeletePlan = computed(
+    () => this.canManagePlans() && this.tenantService.hasAction('plans:delete'),
+  );
 
   protected readonly statusOptions: { value: PlanStatusFilter; text: string }[] = [
     { value: 'ALL', text: 'Todos' },

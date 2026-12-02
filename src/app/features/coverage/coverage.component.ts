@@ -28,6 +28,7 @@ import {
   NodeType,
 } from '../../core/models';
 import { collection } from '../../core/state/collection';
+import { TenantService } from '../../core/state/tenant.service';
 import { describeHttpError } from '../../core/ui/http-error';
 import { ToastService } from '../../core/ui/toast.service';
 import { AsyncStateComponent } from '../../shared/components/async-state.component';
@@ -202,6 +203,14 @@ export class CoverageComponent {
   private readonly router = inject(Router);
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
+  private readonly tenantService = inject(TenantService);
+
+  protected readonly canCreateNode = this.tenantService.can('coverage:create_node');
+  protected readonly canEditNode = this.tenantService.can('coverage:edit_node');
+  protected readonly canMoveNode = this.tenantService.can('coverage:move_node');
+  protected readonly canDeleteNode = this.tenantService.can('coverage:delete_node');
+  protected readonly canNapPorts = this.tenantService.can('coverage:nap_ports');
+  protected readonly canFiberLinks = this.tenantService.can('coverage:fiber_links');
 
   private readonly mapHost = viewChild<ElementRef<HTMLDivElement>>('mapHost');
   private map: LeafletMap | null = null;
@@ -775,6 +784,9 @@ export class CoverageComponent {
   // ---------- Nodos y NAP ----------
 
   protected openCreate(lat?: number, lon?: number): void {
+    if (!this.canCreateNode()) {
+      return;
+    }
     const picked = this.pickedCoords();
     this.editing.set(null);
     this.selectedNodeType.set('NAP');
@@ -791,6 +803,9 @@ export class CoverageComponent {
   }
 
   protected openEdit(node: NetworkNode): void {
+    if (!this.canEditNode()) {
+      return;
+    }
     const cap = (node.napCapacity ?? 8) as NapCapacity;
     this.editing.set(node);
     this.selectedNodeType.set(node.type);
@@ -817,6 +832,9 @@ export class CoverageComponent {
   }
 
   protected openNapPorts(node: NetworkNode): void {
+    if (!this.canNapPorts()) {
+      return;
+    }
     this.managingNapId.set(node.id);
     this.clientSearch.set('');
     this.selectedPort.set('');
@@ -844,6 +862,9 @@ export class CoverageComponent {
   // ---------- Reubicacion manual de nodos en el mapa ----------
 
   protected startRelocateNode(node: NetworkNode): void {
+    if (!this.canMoveNode()) {
+      return;
+    }
     const wasCollapsed = this.ensureMapExpanded();
     // Cancela trazado de fibra si estaba activo para evitar conflictos de clics en el mapa
     this.tracingFiber.set(false);
@@ -916,6 +937,9 @@ export class CoverageComponent {
   // ---------- Trazados de fibra optica ----------
 
   protected openCreateLink(keepDraft = false): void {
+    if (!this.canFiberLinks()) {
+      return;
+    }
     const all = this.nodes.value();
     if (all.length < 2) {
       this.toast.error('Registra al menos 2 nodos para trazar una conexion de fibra optica.');
@@ -1724,15 +1748,18 @@ export class CoverageComponent {
             Caja 1x${cap} · ${used}/${cap} puertos · ${escapeHtml(occ.text)}
           </div>`;
         }
+        const moveBtnHtml = this.canMoveNode()
+          ? `<button type="button" data-relocate-node="${escapeHtml(node.id)}" class="coverage-popup-btn">
+              <i class="fas fa-arrows-up-down-left-right"></i> Mover ubicacion
+            </button>`
+          : '';
         marker.bindPopup(
           `<div style="min-width:185px;font-family:inherit">
             <strong style="font-size:13px">${safeName}</strong><br/>
             <span style="font-size:11px;color:#475569">${typeText} · ${statusText}</span>
             ${napHtml}
             <div style="margin-top:3px"><code style="font-size:11px;color:#64748b">${node.latitude}, ${node.longitude}</code></div>
-            <button type="button" data-relocate-node="${escapeHtml(node.id)}" class="coverage-popup-btn">
-              <i class="fas fa-arrows-up-down-left-right"></i> Mover ubicacion
-            </button>
+            ${moveBtnHtml}
           </div>`,
         );
       }

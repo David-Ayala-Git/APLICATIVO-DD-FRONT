@@ -13,9 +13,11 @@
       <i class="fas fa-magnifying-glass"></i>
       ONUs sin autorizar ({{ stats().pending }})
     </button>
-    <button appRipple type="button" class="btn btn-grad btn-sm" (click)="openRegister()">
-      <i class="fas fa-plus"></i> Registrar ONU
-    </button>
+    @if (canRegisterOnu()) {
+      <button appRipple type="button" class="btn btn-grad btn-sm" (click)="openRegister()">
+        <i class="fas fa-plus"></i> Registrar ONU
+      </button>
+    }
   </app-page-head>
 
   <div class="stats-grid">
@@ -114,14 +116,16 @@
                 <td><app-status-badge [label]="statusLabel(onu.status)" /></td>
                 <td class="actions">
                   @if (onu.status === 'UNAUTHORIZED') {
-                    <button
-                      type="button"
-                      class="btn btn-accent btn-sm"
-                      (click)="openAuthorize(onu)"
-                    >
-                      Autorizar
-                    </button>
-                  } @else {
+                    @if (canAuthorizeOnu()) {
+                      <button
+                        type="button"
+                        class="btn btn-accent btn-sm"
+                        (click)="openAuthorize(onu)"
+                      >
+                        Autorizar
+                      </button>
+                    }
+                  } @else if (canUpdateSignal()) {
                     <button
                       type="button"
                       class="btn btn-ghost btn-icon"
