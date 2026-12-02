@@ -322,13 +322,28 @@
         </div>
 
         <div class="form-group">
-          <label for="pm-ref">Referencia</label>
-          <input
-            id="pm-ref"
-            class="form-control"
-            formControlName="externalReference"
-            [placeholder]="selectedMethod().placeholder"
-          />
+          <label for="pm-ref">Referencia (autogenerada)</label>
+          <div style="display: flex; gap: 0.45rem; align-items: center">
+            <input
+              id="pm-ref"
+              class="form-control mono"
+              style="flex: 1"
+              formControlName="externalReference"
+              [placeholder]="selectedMethod().placeholder"
+              (input)="onReferenceInput()"
+            />
+            <button
+              type="button"
+              class="btn btn-outline btn-sm"
+              title="Generar una nueva referencia automatica"
+              (click)="regenerateReference()"
+            >
+              <i class="fas fa-wand-magic-sparkles"></i> Nueva
+            </button>
+          </div>
+          <div class="hint">
+            Generada automaticamente. Puedes conservarla o reemplazarla por un numero de recibo o comprobante.
+          </div>
           @if (
             manualForm.controls.externalReference.touched &&
             manualForm.controls.externalReference.invalid

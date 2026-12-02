@@ -323,11 +323,33 @@
         <div class="card-header">
           <div>
             <h3>Control de Cajas NAP</h3>
-            <div class="sub">{{ napSummary().freePorts }} libres · sincronizado en vivo</div>
+            <div class="sub">
+              {{ napSummary().total }} {{ napSummary().total === 1 ? 'caja registrada' : 'cajas registradas' }}
+              · clic en una categoria para filtrar
+            </div>
           </div>
-          <span class="badge badge-info">{{ napSummary().usedPorts }}/{{ napSummary().totalPorts }} puertos</span>
+          <span class="badge badge-info">
+            {{ napSummary().total }} {{ napSummary().total === 1 ? 'caja' : 'cajas' }}
+          </span>
         </div>
         <div class="card-body">
+          <div class="nap-kpi-strip" aria-label="Resumen de cajas y puertos NAP">
+            <div class="nap-kpi-item">
+              <span class="nap-kpi-val">{{ napSummary().total }}</span>
+              <span class="nap-kpi-lbl">Cajas NAP</span>
+            </div>
+            <div class="nap-kpi-item">
+              <span class="nap-kpi-val mono">{{ napSummary().usedPorts }}/{{ napSummary().totalPorts }}</span>
+              <span class="nap-kpi-lbl">Puertos ocupados</span>
+            </div>
+            <div class="nap-kpi-item is-free">
+              <span class="nap-kpi-val">{{ napSummary().freePorts }}</span>
+              <span class="nap-kpi-lbl">Puertos libres</span>
+            </div>
+          </div>
+
+          <div class="nap-section-caption">Estado por cantidad de cajas NAP</div>
+
           <button
             type="button"
             class="list-row list-row-btn"
@@ -338,10 +360,12 @@
               <i class="fas fa-circle-check"></i>
             </div>
             <div class="flex-1">
-              <div class="cell-main">Puertos disponibles</div>
-              <div class="cell-sub">Capacidad saludable</div>
+              <div class="cell-main">Cajas con disponibilidad</div>
+              <div class="cell-sub">Menos del 75% de sus puertos ocupados</div>
             </div>
-            <span class="badge badge-success">{{ napSummary().available }}</span>
+            <span class="badge badge-success">
+              {{ napSummary().available }} {{ napSummary().available === 1 ? 'caja' : 'cajas' }}
+            </span>
           </button>
 
           <button
@@ -354,10 +378,12 @@
               <i class="fas fa-triangle-exclamation"></i>
             </div>
             <div class="flex-1">
-              <div class="cell-main">Pocos puertos</div>
-              <div class="cell-sub">75% o mas ocupada</div>
+              <div class="cell-main">Cajas con pocos puertos</div>
+              <div class="cell-sub">75% a 99% de sus puertos ocupados</div>
             </div>
-            <span class="badge badge-warning">{{ napSummary().low }}</span>
+            <span class="badge badge-warning">
+              {{ napSummary().low }} {{ napSummary().low === 1 ? 'caja' : 'cajas' }}
+            </span>
           </button>
 
           <button
@@ -371,9 +397,11 @@
             </div>
             <div class="flex-1">
               <div class="cell-main">Cajas llenas</div>
-              <div class="cell-sub">Sin puertos libres</div>
+              <div class="cell-sub">100% ocupadas (0 puertos libres)</div>
             </div>
-            <span class="badge badge-danger">{{ napSummary().full }}</span>
+            <span class="badge badge-danger">
+              {{ napSummary().full }} {{ napSummary().full === 1 ? 'caja' : 'cajas' }}
+            </span>
           </button>
         </div>
       </div>
@@ -419,328 +447,362 @@
     </div>
   </div>
 
-  <!-- Trazados de fibra optica -->
+  <!-- Panel con pestanas: Nodos y Cajas NAP | Trazados de fibra optica -->
   <div class="card" style="margin-top: 1rem">
-    <div class="card-header">
-      <div>
-        <h3>Trazados de fibra optica</h3>
-        <div class="sub">
-          Conexiones entre nodos dibujadas sobre el mapa · longitud total estimada:
-          <b>{{ formatDistance(totalFiberMeters()) }}</b>
+    <div class="coverage-tabs" role="tablist" aria-label="Secciones de cobertura">
+      <button
+        type="button"
+        role="tab"
+        class="coverage-tab"
+        [class.is-active]="activeTableTab() === 'nodes'"
+        [attr.aria-selected]="activeTableTab() === 'nodes'"
+        (click)="activeTableTab.set('nodes')"
+      >
+        <i class="fas fa-map-location-dot"></i>
+        <span>Nodos y Cajas NAP</span>
+        <span class="badge" [class.badge-violet]="activeTableTab() === 'nodes'" [class.badge-gray]="activeTableTab() !== 'nodes'">
+          {{ filtered().length }}
+        </span>
+      </button>
+
+      <button
+        type="button"
+        role="tab"
+        class="coverage-tab"
+        [class.is-active]="activeTableTab() === 'links'"
+        [attr.aria-selected]="activeTableTab() === 'links'"
+        (click)="activeTableTab.set('links')"
+      >
+        <i class="fas fa-bezier-curve"></i>
+        <span>Trazados de fibra optica</span>
+        <span class="badge" [class.badge-violet]="activeTableTab() === 'links'" [class.badge-gray]="activeTableTab() !== 'links'">
+          {{ filteredLinks().length }}
+        </span>
+        @if (fiberLinks.value().length > 0) {
+          <span class="coverage-tab-meta mono">{{ formatDistance(totalFiberMeters()) }}</span>
+        }
+      </button>
+    </div>
+
+    @if (activeTableTab() === 'links') {
+      <div class="card-header">
+        <div>
+          <h3>Trazados de fibra optica</h3>
+          <div class="sub">
+            Conexiones entre nodos dibujadas sobre el mapa · longitud total estimada:
+            <b>{{ formatDistance(totalFiberMeters()) }}</b>
+          </div>
+        </div>
+        <div class="row-wrap">
+          <div class="topbar-search" style="max-width: 230px">
+            <i class="fas fa-search"></i>
+            <input
+              placeholder="Buscar tramo o nodo…"
+              [value]="linkSearch()"
+              (input)="linkSearch.set($any($event.target).value)"
+              aria-label="Buscar trazado de fibra"
+            />
+          </div>
+          <select
+            class="form-control"
+            style="width: auto; padding: 0.4rem 2.2rem 0.4rem 0.7rem; font-size: 0.8rem"
+            [value]="linkTypeFilter()"
+            (change)="linkTypeFilter.set($any($event.target).value)"
+            aria-label="Filtrar por tipo de fibra"
+          >
+            <option value="ALL">Todos los tipos</option>
+            @for (ft of fiberTypes; track ft.value) {
+              <option [value]="ft.value">{{ ft.text }}</option>
+            }
+          </select>
+          <button
+            appRipple
+            type="button"
+            class="btn btn-accent btn-sm"
+            [disabled]="nodes.value().length < 2"
+            (click)="openCreateLink()"
+          >
+            <i class="fas fa-plus"></i> Nuevo trazado
+          </button>
         </div>
       </div>
-      <div class="row-wrap">
-        <div class="topbar-search" style="max-width: 230px">
+
+      <app-async-state
+        [loading]="fiberLinks.loading()"
+        [error]="fiberLinks.error()"
+        [empty]="filteredLinks().length === 0"
+        emptyIcon="fas fa-bezier-curve"
+        emptyTitle="Sin trazados de fibra optica"
+        emptyText="Conecta dos nodos (POP, OLT, torre o Caja NAP) para visualizar el recorrido de la fibra en el mapa."
+        (retry)="fiberLinks.reload()"
+      />
+
+      @if (!fiberLinks.loading() && !fiberLinks.error() && filteredLinks().length > 0) {
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Tramo</th>
+                <th>Conexion (Origen &rarr; Destino)</th>
+                <th>Tipo de fibra</th>
+                <th>Puntos / Longitud</th>
+                <th>Creado</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (link of linksPager.items(); track link.id) {
+                <tr>
+                  <td class="cell-main">
+                    <span
+                      style="
+                        display: inline-block;
+                        width: 11px;
+                        height: 11px;
+                        border-radius: 50%;
+                        margin-right: 0.45rem;
+                        vertical-align: middle;
+                      "
+                      [style.background]="link.color"
+                    ></span>
+                    {{ link.name || (nodeName(link.fromNodeId) + ' → ' + nodeName(link.toNodeId)) }}
+                  </td>
+                  <td>
+                    <span class="cell-main">{{ nodeName(link.fromNodeId) }}</span>
+                    <i class="fas fa-arrow-right" style="margin: 0 0.4rem; color: var(--text-muted); font-size: 0.72rem"></i>
+                    <span class="cell-main">{{ nodeName(link.toNodeId) }}</span>
+                  </td>
+                  <td>
+                    <span class="badge {{ fiberMeta(link.fiberType).badge }}">
+                      {{ fiberMeta(link.fiberType).text }}
+                    </span>
+                  </td>
+                  <td>
+                    <b class="mono">{{ formatDistance(linkDistanceMeters(link)) }}</b>
+                    <div class="cell-sub">
+                      {{ link.waypoints.length === 0 ? 'Linea directa' : (link.waypoints.length + ' punto(s) intermedio(s)') }}
+                    </div>
+                  </td>
+                  <td class="cell-sub">{{ link.createdAt | date: 'dd/MM/yyyy' }}</td>
+                  <td class="actions">
+                    @if (leafletReady()) {
+                      <button
+                        type="button"
+                        class="btn btn-accent btn-sm"
+                        title="Mover, curvar y organizar la trayectoria de esta fibra directamente en el mapa"
+                        (click)="startAdjustExistingLink(link)"
+                      >
+                        <i class="fas fa-bezier-curve"></i> Ajustar ruta
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-ghost btn-icon"
+                        title="Ver trazado en el mapa"
+                        (click)="focusLink(link)"
+                      >
+                        <i class="fas fa-location-crosshairs"></i>
+                      </button>
+                    }
+                    <button
+                      type="button"
+                      class="btn btn-ghost btn-icon"
+                      title="Editar datos del trazado"
+                      (click)="openEditLink(link)"
+                    >
+                      <i class="fas fa-pen"></i>
+                    </button>
+                    <button
+                      type="button"
+                      class="btn btn-ghost btn-icon"
+                      style="color: var(--danger)"
+                      title="Eliminar trazado"
+                      (click)="confirmDeleteLink(link)"
+                    >
+                      <i class="fas fa-trash"></i>
+                    </button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <app-table-pager [pager]="linksPager" />
+      }
+    } @else {
+      <div class="card-header">
+        <div class="topbar-search">
           <i class="fas fa-search"></i>
           <input
-            placeholder="Buscar tramo o nodo…"
-            [value]="linkSearch()"
-            (input)="linkSearch.set($any($event.target).value)"
-            aria-label="Buscar trazado de fibra"
+            placeholder="Buscar nodo por nombre, tipo, 1x8/1x16 o coordenadas…"
+            [value]="search()"
+            (input)="search.set($any($event.target).value)"
+            aria-label="Buscar nodo"
           />
         </div>
-        <select
-          class="form-control"
-          style="width: auto; padding: 0.4rem 2.2rem 0.4rem 0.7rem; font-size: 0.8rem"
-          [value]="linkTypeFilter()"
-          (change)="linkTypeFilter.set($any($event.target).value)"
-          aria-label="Filtrar por tipo de fibra"
-        >
-          <option value="ALL">Todos los tipos</option>
-          @for (ft of fiberTypes; track ft.value) {
-            <option [value]="ft.value">{{ ft.text }}</option>
-          }
-        </select>
-        <button
-          appRipple
-          type="button"
-          class="btn btn-accent btn-sm"
-          [disabled]="nodes.value().length < 2"
-          (click)="openCreateLink()"
-        >
-          <i class="fas fa-plus"></i> Nuevo trazado
-        </button>
-      </div>
-    </div>
 
-    <app-async-state
-      [loading]="fiberLinks.loading()"
-      [error]="fiberLinks.error()"
-      [empty]="filteredLinks().length === 0"
-      emptyIcon="fas fa-bezier-curve"
-      emptyTitle="Sin trazados de fibra optica"
-      emptyText="Conecta dos nodos (POP, OLT, torre o Caja NAP) para visualizar el recorrido de la fibra en el mapa."
-      (retry)="fiberLinks.reload()"
-    />
-
-    @if (!fiberLinks.loading() && !fiberLinks.error() && filteredLinks().length > 0) {
-      <div class="table-wrap">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>Tramo</th>
-              <th>Conexion (Origen &rarr; Destino)</th>
-              <th>Tipo de fibra</th>
-              <th>Puntos / Longitud</th>
-              <th>Creado</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (link of linksPager.items(); track link.id) {
-              <tr>
-                <td class="cell-main">
-                  <span
-                    style="
-                      display: inline-block;
-                      width: 11px;
-                      height: 11px;
-                      border-radius: 50%;
-                      margin-right: 0.45rem;
-                      vertical-align: middle;
-                    "
-                    [style.background]="link.color"
-                  ></span>
-                  {{ link.name || (nodeName(link.fromNodeId) + ' → ' + nodeName(link.toNodeId)) }}
-                </td>
-                <td>
-                  <span class="cell-main">{{ nodeName(link.fromNodeId) }}</span>
-                  <i class="fas fa-arrow-right" style="margin: 0 0.4rem; color: var(--text-muted); font-size: 0.72rem"></i>
-                  <span class="cell-main">{{ nodeName(link.toNodeId) }}</span>
-                </td>
-                <td>
-                  <span class="badge {{ fiberMeta(link.fiberType).badge }}">
-                    {{ fiberMeta(link.fiberType).text }}
-                  </span>
-                </td>
-                <td>
-                  <b class="mono">{{ formatDistance(linkDistanceMeters(link)) }}</b>
-                  <div class="cell-sub">
-                    {{ link.waypoints.length === 0 ? 'Linea directa' : (link.waypoints.length + ' punto(s) intermedio(s)') }}
-                  </div>
-                </td>
-                <td class="cell-sub">{{ link.createdAt | date: 'dd/MM/yyyy' }}</td>
-                <td class="actions">
-                  @if (leafletReady()) {
-                    <button
-                      type="button"
-                      class="btn btn-accent btn-sm"
-                      title="Mover, curvar y organizar la trayectoria de esta fibra directamente en el mapa"
-                      (click)="startAdjustExistingLink(link)"
-                    >
-                      <i class="fas fa-bezier-curve"></i> Ajustar ruta
-                    </button>
-                    <button
-                      type="button"
-                      class="btn btn-ghost btn-icon"
-                      title="Ver trazado en el mapa"
-                      (click)="focusLink(link)"
-                    >
-                      <i class="fas fa-location-crosshairs"></i>
-                    </button>
-                  }
-                  <button
-                    type="button"
-                    class="btn btn-ghost btn-icon"
-                    title="Editar datos del trazado"
-                    (click)="openEditLink(link)"
-                  >
-                    <i class="fas fa-pen"></i>
-                  </button>
-                  <button
-                    type="button"
-                    class="btn btn-ghost btn-icon"
-                    style="color: var(--danger)"
-                    title="Eliminar trazado"
-                    (click)="confirmDeleteLink(link)"
-                  >
-                    <i class="fas fa-trash"></i>
-                  </button>
-                </td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      </div>
-      <app-table-pager [pager]="linksPager" />
-    }
-  </div>
-
-  <!-- Tabla de nodos -->
-  <div class="card" style="margin-top: 1rem">
-    <div class="card-header">
-      <div class="topbar-search">
-        <i class="fas fa-search"></i>
-        <input
-          placeholder="Buscar nodo por nombre, tipo, 1x8/1x16 o coordenadas…"
-          [value]="search()"
-          (input)="search.set($any($event.target).value)"
-          aria-label="Buscar nodo"
-        />
-      </div>
-
-      <div class="row-wrap">
-        <select
-          class="form-control"
-          style="width: auto; padding: 0.4rem 2.2rem 0.4rem 0.7rem; font-size: 0.8rem"
-          [value]="typeFilter()"
-          (change)="typeFilter.set($any($event.target).value)"
-          aria-label="Filtrar por tipo de nodo"
-        >
-          <option value="ALL">Todos los tipos</option>
-          @for (type of nodeTypes; track type.value) {
-            <option [value]="type.value">{{ type.text }}</option>
-          }
-        </select>
-
-        <select
-          class="form-control"
-          style="width: auto; padding: 0.4rem 2.2rem 0.4rem 0.7rem; font-size: 0.8rem"
-          [value]="napFilter()"
-          (change)="napFilter.set($any($event.target).value)"
-          aria-label="Filtrar por ocupacion NAP"
-        >
-          @for (opt of napFilterOptions; track opt.value) {
-            <option [value]="opt.value">{{ opt.text }}</option>
-          }
-        </select>
-
-        @for (opt of statusOptions; track opt.value) {
-          <button
-            type="button"
-            class="badge"
-            [class.badge-violet]="statusFilter() === opt.value"
-            [class.badge-gray]="statusFilter() !== opt.value"
-            style="cursor: pointer; border: none; font-family: inherit"
-            (click)="statusFilter.set(opt.value)"
+        <div class="row-wrap">
+          <select
+            class="form-control"
+            style="width: auto; padding: 0.4rem 2.2rem 0.4rem 0.7rem; font-size: 0.8rem"
+            [value]="typeFilter()"
+            (change)="typeFilter.set($any($event.target).value)"
+            aria-label="Filtrar por tipo de nodo"
           >
-            {{ opt.text }}
-          </button>
-        }
+            <option value="ALL">Todos los tipos</option>
+            @for (type of nodeTypes; track type.value) {
+              <option [value]="type.value">{{ type.text }}</option>
+            }
+          </select>
+
+          <select
+            class="form-control"
+            style="width: auto; padding: 0.4rem 2.2rem 0.4rem 0.7rem; font-size: 0.8rem"
+            [value]="napFilter()"
+            (change)="napFilter.set($any($event.target).value)"
+            aria-label="Filtrar por ocupacion NAP"
+          >
+            @for (opt of napFilterOptions; track opt.value) {
+              <option [value]="opt.value">{{ opt.text }}</option>
+            }
+          </select>
+
+          @for (opt of statusOptions; track opt.value) {
+            <button
+              type="button"
+              class="badge"
+              [class.badge-violet]="statusFilter() === opt.value"
+              [class.badge-gray]="statusFilter() !== opt.value"
+              style="cursor: pointer; border: none; font-family: inherit"
+              (click)="statusFilter.set(opt.value)"
+            >
+              {{ opt.text }}
+            </button>
+          }
+        </div>
       </div>
-    </div>
 
-    <app-async-state
-      [loading]="nodes.loading()"
-      [error]="nodes.error()"
-      [empty]="filtered().length === 0"
-      emptyIcon="fas fa-map-location-dot"
-      emptyTitle="Sin nodos que coincidan"
-      emptyText="Registra el primer POP o caja NAP o ajusta los filtros."
-      (retry)="nodes.reload()"
-    />
+      <app-async-state
+        [loading]="nodes.loading()"
+        [error]="nodes.error()"
+        [empty]="filtered().length === 0"
+        emptyIcon="fas fa-map-location-dot"
+        emptyTitle="Sin nodos que coincidan"
+        emptyText="Registra el primer POP o caja NAP o ajusta los filtros."
+        (retry)="nodes.reload()"
+      />
 
-    @if (!nodes.loading() && !nodes.error() && filtered().length > 0) {
-      <div class="table-wrap">
-        <table class="data-table">
-          <thead>
-            <tr>
-              <th>Nodo</th>
-              <th>Tipo</th>
-              <th>Capacidad / Puertos</th>
-              <th>Coordenadas</th>
-              <th>Estado</th>
-              <th>Registrado</th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (node of pager.items(); track node.id) {
+      @if (!nodes.loading() && !nodes.error() && filtered().length > 0) {
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
               <tr>
-                <td class="cell-main">{{ node.name }}</td>
-                <td>
-                  <span class="badge {{ typeLabel(node.type).badge }}">
-                    {{ typeLabel(node.type).text }}
-                  </span>
-                  @if (node.type === 'NAP' && node.napCapacity) {
-                    <span class="badge badge-gray mono" style="margin-left: 0.3rem">
-                      1x{{ node.napCapacity }}
+                <th>Nodo</th>
+                <th>Tipo</th>
+                <th>Capacidad / Puertos</th>
+                <th>Coordenadas</th>
+                <th>Estado</th>
+                <th>Registrado</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (node of pager.items(); track node.id) {
+                <tr>
+                  <td class="cell-main">{{ node.name }}</td>
+                  <td>
+                    <span class="badge {{ typeLabel(node.type).badge }}">
+                      {{ typeLabel(node.type).text }}
                     </span>
-                  }
-                </td>
-                <td>
-                  @if (node.type === 'NAP') {
-                    <div
-                      class="nap-meter"
-                      style="cursor: pointer"
-                      title="Clic para ver y asignar clientes a los puertos de esta Caja NAP"
-                      (click)="openNapPorts(node)"
-                    >
-                      <div class="nap-meter-head">
-                        <span class="badge {{ napOccupancyMeta(node).badge }}">
-                          {{ napOccupancyMeta(node).text }}
-                        </span>
-                        <b class="mono">{{ node.usedPorts }}/{{ node.napCapacity ?? 8 }}</b>
+                    @if (node.type === 'NAP' && node.napCapacity) {
+                      <span class="badge badge-gray mono" style="margin-left: 0.3rem">
+                        1x{{ node.napCapacity }}
+                      </span>
+                    }
+                  </td>
+                  <td>
+                    @if (node.type === 'NAP') {
+                      <div
+                        class="nap-meter"
+                        style="cursor: pointer"
+                        title="Clic para ver y asignar clientes a los puertos de esta Caja NAP"
+                        (click)="openNapPorts(node)"
+                      >
+                        <div class="nap-meter-head">
+                          <span class="badge {{ napOccupancyMeta(node).badge }}">
+                            {{ napOccupancyMeta(node).text }}
+                          </span>
+                          <b class="mono">{{ node.usedPorts }}/{{ node.napCapacity ?? 8 }}</b>
+                        </div>
+                        <div class="nap-meter-bar">
+                          <span
+                            [style.width.%]="napOccupancyMeta(node).pct"
+                            [style.background]="napOccupancyMeta(node).color"
+                          ></span>
+                        </div>
                       </div>
-                      <div class="nap-meter-bar">
-                        <span
-                          [style.width.%]="napOccupancyMeta(node).pct"
-                          [style.background]="napOccupancyMeta(node).color"
-                        ></span>
-                      </div>
-                    </div>
-                  } @else {
-                    <span class="cell-sub">—</span>
-                  }
-                </td>
-                <td class="cell-mono">{{ node.latitude }}, {{ node.longitude }}</td>
-                <td><app-status-badge [label]="statusLabel(node.status)" /></td>
-                <td class="cell-sub">{{ node.createdAt | date: 'dd/MM/yyyy' }}</td>
-                <td class="actions">
-                  @if (node.type === 'NAP') {
+                    } @else {
+                      <span class="cell-sub">—</span>
+                    }
+                  </td>
+                  <td class="cell-mono">{{ node.latitude }}, {{ node.longitude }}</td>
+                  <td><app-status-badge [label]="statusLabel(node.status)" /></td>
+                  <td class="cell-sub">{{ node.createdAt | date: 'dd/MM/yyyy' }}</td>
+                  <td class="actions">
+                    @if (node.type === 'NAP') {
+                      <button
+                        type="button"
+                        class="btn btn-accent btn-sm"
+                        title="Asignar o liberar clientes en los puertos de esta Caja NAP"
+                        (click)="openNapPorts(node)"
+                      >
+                        <i class="fas fa-plug"></i> Puertos
+                      </button>
+                    }
+                    @if (leafletReady()) {
+                      <button
+                        type="button"
+                        class="btn btn-sm"
+                        [class.btn-grad]="relocatingNodeId() === node.id"
+                        [class.btn-outline]="relocatingNodeId() !== node.id"
+                        title="Mover manualmente este nodo arrastrandolo o tocando su nueva ubicacion en el mapa"
+                        (click)="startRelocateNode(node)"
+                      >
+                        <i class="fas fa-arrows-up-down-left-right"></i> Mover
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-ghost btn-icon"
+                        title="Ubicar en el mapa"
+                        (click)="focusNode(node)"
+                      >
+                        <i class="fas fa-location-crosshairs"></i>
+                      </button>
+                    }
                     <button
                       type="button"
-                      class="btn btn-accent btn-sm"
-                      title="Asignar o liberar clientes en los puertos de esta Caja NAP"
-                      (click)="openNapPorts(node)"
+                      class="btn btn-ghost btn-icon"
+                      title="Editar nodo"
+                      (click)="openEdit(node)"
                     >
-                      <i class="fas fa-plug"></i> Puertos
-                    </button>
-                  }
-                  @if (leafletReady()) {
-                    <button
-                      type="button"
-                      class="btn btn-sm"
-                      [class.btn-grad]="relocatingNodeId() === node.id"
-                      [class.btn-outline]="relocatingNodeId() !== node.id"
-                      title="Mover manualmente este nodo arrastrandolo o tocando su nueva ubicacion en el mapa"
-                      (click)="startRelocateNode(node)"
-                    >
-                      <i class="fas fa-arrows-up-down-left-right"></i> Mover
+                      <i class="fas fa-pen"></i>
                     </button>
                     <button
                       type="button"
                       class="btn btn-ghost btn-icon"
-                      title="Ubicar en el mapa"
-                      (click)="focusNode(node)"
+                      style="color: var(--danger)"
+                      title="Eliminar nodo"
+                      (click)="confirmDelete(node)"
                     >
-                      <i class="fas fa-location-crosshairs"></i>
+                      <i class="fas fa-trash"></i>
                     </button>
-                  }
-                  <button
-                    type="button"
-                    class="btn btn-ghost btn-icon"
-                    title="Editar nodo"
-                    (click)="openEdit(node)"
-                  >
-                    <i class="fas fa-pen"></i>
-                  </button>
-                  <button
-                    type="button"
-                    class="btn btn-ghost btn-icon"
-                    style="color: var(--danger)"
-                    title="Eliminar nodo"
-                    (click)="confirmDelete(node)"
-                  >
-                    <i class="fas fa-trash"></i>
-                  </button>
-                </td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      </div>
-      <app-table-pager [pager]="pager" />
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <app-table-pager [pager]="pager" />
+      }
     }
   </div>
 </div>

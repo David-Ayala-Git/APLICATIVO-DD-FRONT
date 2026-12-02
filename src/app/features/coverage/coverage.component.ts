@@ -265,6 +265,9 @@ export class CoverageComponent {
   protected readonly relocatingNodeId = signal<string | null>(null);
   protected readonly relocateCoords = signal<{ lat: number; lon: number } | null>(null);
 
+  // Pestana activa en el panel inferior (Nodos vs Trazados de fibra optica)
+  protected readonly activeTableTab = signal<'nodes' | 'links'>('nodes');
+
   protected readonly nodeTypes: { value: NodeType; text: string }[] = [
     { value: 'POP', text: 'POP / nodo de distribucion' },
     { value: 'NAP', text: 'Caja NAP' },
@@ -1268,6 +1271,7 @@ export class CoverageComponent {
   }
 
   protected toggleNapSummaryFilter(status: NapOccupancyStatus): void {
+    this.activeTableTab.set('nodes');
     if (this.napFilter() === status) {
       this.napFilter.set('ALL');
     } else {
@@ -1277,6 +1281,7 @@ export class CoverageComponent {
   }
 
   protected toggleTypeSummaryFilter(type: NodeType): void {
+    this.activeTableTab.set('nodes');
     if (this.typeFilter() === type) {
       this.typeFilter.set('ALL');
       this.napFilter.set('ALL');

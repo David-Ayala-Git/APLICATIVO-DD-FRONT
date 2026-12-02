@@ -1586,6 +1586,129 @@ tr:hover .avatar-sm,
 .coverage-popup-btn:hover {
   filter: brightness(1.06);
 }
+
+/* Resumen claro de Cajas NAP (total cajas + puertos ocupados/libres) */
+.nap-kpi-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 0.45rem;
+  margin-bottom: 0.8rem;
+}
+.nap-kpi-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 0.55rem 0.4rem;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.nap-kpi-item.is-free {
+  background: rgba(16, 185, 129, 0.08);
+  border-color: rgba(16, 185, 129, 0.28);
+}
+.nap-kpi-item.is-free .nap-kpi-val {
+  color: #10b981;
+}
+.nap-kpi-val {
+  font-size: 1.05rem;
+  font-weight: 800;
+  line-height: 1.15;
+  color: var(--text-primary);
+}
+.nap-kpi-lbl {
+  font-size: 0.68rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin-top: 0.15rem;
+}
+.nap-section-caption {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  margin: 0.15rem 0 0.45rem;
+}
+
+/* Pestanas del panel inferior de Cobertura (Nodos | Trazados de fibra) */
+.coverage-tabs {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0.55rem 1rem 0;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--border);
+  overflow-x: auto;
+}
+.coverage-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.65rem 1rem 0.75rem;
+  border: none;
+  border-bottom: 2.5px solid transparent;
+  background: transparent;
+  color: var(--text-secondary);
+  font-family: inherit;
+  font-size: 0.86rem;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color var(--t), border-color var(--t), background var(--t);
+  border-radius: 10px 10px 0 0;
+}
+.coverage-tab:hover {
+  color: var(--text-primary);
+  background: rgba(124, 58, 237, 0.05);
+}
+.coverage-tab.is-active {
+  color: var(--brand-1);
+  border-bottom-color: var(--brand-1);
+  background: var(--surface, #fff);
+}
+.coverage-tab-meta {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+/* Zona de cargue masivo de clientes (.csv / .xlsx) */
+.bulk-dropzone {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 0.65rem;
+  padding: 1.5rem 1.25rem;
+  border: 2px dashed var(--border);
+  border-radius: 14px;
+  background: var(--surface-2);
+  transition: border-color var(--t), background var(--t), transform var(--t);
+}
+.bulk-dropzone.is-dragging {
+  border-color: var(--brand-1);
+  background: var(--purple-light);
+  transform: scale(1.01);
+}
+.bulk-dropzone-icon {
+  font-size: 1.85rem;
+  color: var(--brand-1);
+}
+.bulk-dropzone-title {
+  font-size: 0.9rem;
+  color: var(--text-primary);
+}
+.bulk-dropzone-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.5rem;
+}
 .nap-meter {
   display: flex;
   flex-direction: column;

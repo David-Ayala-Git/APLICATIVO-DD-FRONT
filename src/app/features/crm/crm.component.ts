@@ -1,7 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 
-import { catchError, of } from 'rxjs';
+import { catchError, firstValueFrom, of } from 'rxjs';
 
 import { CrmApi, NetworkApi } from '../../core/api';
 import { Client, ClientStatus, MikrotikRouter, Plan } from '../../core/models';
@@ -18,8 +18,19 @@ import { RippleDirective } from '../../shared/directives/ripple.directive';
 import { initials, normalize } from '../../shared/format';
 import { clientStatusLabel, technologyLabel } from '../../shared/labels';
 import { paginate } from '../../shared/pagination';
+import {
+  ParsedClientRow,
+  buildClientTemplateBlob,
+  parseClientsFile,
+} from './client-import';
 
 type StatusFilter = ClientStatus | 'ALL';
+
+interface BulkImportSummary {
+  created: number;
+  failed: { rowNumber: number; fullName: string; reason: string }[];
+  skippedInvalid: number;
+}
 
 /** CRM: listado de clientes con alta, edicion y filtros. dd_ms_crm. */
 @Component({
@@ -57,6 +68,28 @@ export class CrmComponent {
   protected readonly editing = signal<Client | 'new' | null>(null);
   protected readonly codeMode = signal<'auto' | 'manual'>('auto');
   protected readonly nextAutoCode = signal('0001');
+
+  // Cargue masivo de clientes (.csv / .xlsx)
+  protected readonly bulkModalOpen = signal(false);
+  protected readonly bulkFileName = signal('');
+  protected readonly bulkParseError = signal<string | null>(null);
+  protected readonly bulkRows = signal<ParsedClientRow[]>([]);
+  protected readonly bulkImporting = signal(false);
+  protected readonly bulkProgress = signal({ done: 0, total: 0 });
+  protected readonly bulkSummary = signal<BulkImportSummary | null>(null);
+  protected readonly bulkDragging = signal(false);
+
+  protected readonly bulkStats = computed(() => {
+    const rows = this.bulkRows();
+    const valid = rows.filter((r) => r.errors.length === 0);
+    return {
+      total: rows.length,
+      valid: valid.length,
+      invalid: rows.length - valid.length,
+      withManualCode: valid.filter((r) => r.normalizedCode !== null).length,
+      withAutoCode: valid.filter((r) => r.normalizedCode === null).length,
+    };
+  });
 
   protected readonly statusOptions: { value: StatusFilter; text: string }[] = [
     { value: 'ALL', text: 'Todos' },
@@ -209,6 +242,147 @@ export class CrmComponent {
 
   protected closeModal(): void {
     this.editing.set(null);
+  }
+
+  // ---------- Cargue masivo de clientes ----------
+
+  protected openBulkModal(): void {
+    this.bulkFileName.set('');
+    this.bulkParseError.set(null);
+    this.bulkRows.set([]);
+    this.bulkSummary.set(null);
+    this.bulkProgress.set({ done: 0, total: 0 });
+    this.bulkDragging.set(false);
+    this.bulkModalOpen.set(true);
+  }
+
+  protected closeBulkModal(): void {
+    if (this.bulkImporting()) {
+      return;
+    }
+    this.bulkModalOpen.set(false);
+  }
+
+  protected downloadTemplate(): void {
+    const blob = buildClientTemplateBlob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'plantilla-clientes-dd.csv';
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  protected onBulkFileSelected(event: Event): void {
+    const input = event.target as HTMLInputElement | null;
+    const file = input?.files?.[0];
+    if (file) {
+      void this.loadBulkFile(file);
+    }
+    if (input) {
+      input.value = '';
+    }
+  }
+
+  protected onBulkDragOver(event: DragEvent): void {
+    event.preventDefault();
+    this.bulkDragging.set(true);
+  }
+
+  protected onBulkDragLeave(): void {
+    this.bulkDragging.set(false);
+  }
+
+  protected onBulkDrop(event: DragEvent): void {
+    event.preventDefault();
+    this.bulkDragging.set(false);
+    const file = event.dataTransfer?.files?.[0];
+    if (file) {
+      void this.loadBulkFile(file);
+    }
+  }
+
+  private async loadBulkFile(file: File): Promise<void> {
+    this.bulkFileName.set(file.name);
+    this.bulkParseError.set(null);
+    this.bulkSummary.set(null);
+    const parsed = await parseClientsFile(file, this.clients.value(), this.plans.value());
+    if (parsed.error) {
+      this.bulkParseError.set(parsed.error);
+      this.bulkRows.set([]);
+      return;
+    }
+    this.bulkRows.set(parsed.rows);
+  }
+
+  /**
+   * Importa los clientes validos. Procesa primero quienes traen codigo manual
+   * y luego quienes requieren asignacion automatica para evitar colisiones.
+   */
+  protected async executeBulkImport(): Promise<void> {
+    if (this.bulkImporting()) {
+      return;
+    }
+    const allRows = this.bulkRows();
+    const validRows = allRows.filter((r) => r.errors.length === 0);
+    if (validRows.length === 0) {
+      this.toast.error('No hay filas validas para importar.');
+      return;
+    }
+
+    const ordered = [
+      ...validRows.filter((r) => r.normalizedCode !== null),
+      ...validRows.filter((r) => r.normalizedCode === null),
+    ];
+
+    this.bulkImporting.set(true);
+    this.bulkSummary.set(null);
+    this.bulkProgress.set({ done: 0, total: ordered.length });
+
+    let created = 0;
+    const failed: BulkImportSummary['failed'] = [];
+
+    for (let i = 0; i < ordered.length; i++) {
+      const row = ordered[i];
+      try {
+        await firstValueFrom(
+          this.api.createClient({
+            clientCode: row.normalizedCode,
+            fullName: row.fullName,
+            document: row.document,
+            phone: row.phone,
+            address: row.address,
+            planId: row.planId,
+          }),
+        );
+        created++;
+      } catch (err: unknown) {
+        failed.push({
+          rowNumber: row.rowNumber,
+          fullName: row.fullName,
+          reason: describeHttpError(err),
+        });
+      }
+      this.bulkProgress.set({ done: i + 1, total: ordered.length });
+    }
+
+    this.bulkImporting.set(false);
+    this.bulkSummary.set({
+      created,
+      failed,
+      skippedInvalid: allRows.length - validRows.length,
+    });
+
+    if (created > 0) {
+      this.clients.reload();
+      this.toast.success(
+        failed.length === 0
+          ? `Cargue masivo completado: ${created} cliente(s) creado(s).`
+          : `Se crearon ${created} cliente(s) y ${failed.length} presentaron error.`,
+      );
+    } else {
+      this.toast.error('No se pudo crear ningun cliente. Revisa el detalle de errores.');
+    }
   }
 
   protected save(): void {

@@ -12,6 +12,15 @@
     >
       <i class="fas fa-rotate"></i> Actualizar
     </button>
+    <button
+      appRipple
+      type="button"
+      class="btn btn-accent btn-sm"
+      title="Importar varios clientes desde un archivo CSV o Excel (.xlsx)"
+      (click)="openBulkModal()"
+    >
+      <i class="fas fa-file-arrow-up"></i> Cargue masivo
+    </button>
     <button appRipple type="button" class="btn btn-grad btn-sm" (click)="openCreate()">
       <i class="fas fa-plus"></i> Nuevo cliente
     </button>
@@ -296,6 +305,222 @@
           {{ editing() === 'new' ? 'Crear cliente' : 'Guardar cambios' }}
         }
       </button>
+    </ng-container>
+  </app-modal>
+}
+
+@if (bulkModalOpen()) {
+  <app-modal title="Cargue masivo de clientes" wide (close)="closeBulkModal()">
+    <div class="alert alert-info" style="margin-bottom: 1rem">
+      <i class="fas fa-circle-info"></i>
+      <span>
+        Sube un archivo <b>.csv</b> o <b>.xlsx (Excel)</b> con columnas
+        <span class="mono">codigo</span> (opcional), <span class="mono">nombre_completo</span>,
+        <span class="mono">documento</span>, <span class="mono">telefono</span>,
+        <span class="mono">direccion</span> y <span class="mono">plan</span>.
+        Si dejas <b>codigo</b> vacio, el sistema asignara automaticamente el siguiente consecutivo disponible.
+      </span>
+    </div>
+
+    <div
+      class="bulk-dropzone"
+      [class.is-dragging]="bulkDragging()"
+      (dragover)="onBulkDragOver($event)"
+      (dragleave)="onBulkDragLeave()"
+      (drop)="onBulkDrop($event)"
+    >
+      <i class="fas fa-cloud-arrow-up bulk-dropzone-icon"></i>
+      <div class="bulk-dropzone-title">
+        @if (bulkFileName()) {
+          Archivo cargado: <b>{{ bulkFileName() }}</b>
+        } @else {
+          Arrastra tu archivo Excel (.xlsx) o CSV aqui
+        }
+      </div>
+      <div class="bulk-dropzone-actions">
+        <label class="btn btn-grad btn-sm" style="cursor: pointer; margin: 0">
+          <i class="fas fa-folder-open"></i>
+          {{ bulkFileName() ? 'Cambiar archivo' : 'Seleccionar archivo' }}
+          <input
+            type="file"
+            accept=".csv,.xlsx,.txt"
+            hidden
+            [disabled]="bulkImporting()"
+            (change)="onBulkFileSelected($event)"
+          />
+        </label>
+        <button
+          type="button"
+          class="btn btn-outline btn-sm"
+          [disabled]="bulkImporting()"
+          (click)="downloadTemplate()"
+        >
+          <i class="fas fa-download"></i> Descargar plantilla CSV
+        </button>
+      </div>
+    </div>
+
+    @if (bulkParseError()) {
+      <div class="alert alert-danger" style="margin-top: 1rem">
+        <i class="fas fa-triangle-exclamation"></i>
+        <span>{{ bulkParseError() }}</span>
+      </div>
+    }
+
+    @if (bulkRows().length > 0) {
+      <div class="row-wrap" style="margin: 1rem 0 0.75rem; gap: 0.45rem">
+        <span class="badge badge-info">{{ bulkStats().total }} fila(s) detectada(s)</span>
+        <span class="badge badge-success">{{ bulkStats().valid }} lista(s) para importar</span>
+        @if (bulkStats().withManualCode > 0) {
+          <span class="badge badge-violet">{{ bulkStats().withManualCode }} con codigo manual</span>
+        }
+        @if (bulkStats().withAutoCode > 0) {
+          <span class="badge badge-gray">{{ bulkStats().withAutoCode }} con codigo automatico</span>
+        }
+        @if (bulkStats().invalid > 0) {
+          <span class="badge badge-danger">{{ bulkStats().invalid }} con error (se omitiran)</span>
+        }
+      </div>
+
+      <div
+        class="table-wrap"
+        style="max-height: 290px; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius)"
+      >
+        <table class="data-table">
+          <thead>
+            <tr>
+              <th>Fila</th>
+              <th>Codigo</th>
+              <th>Cliente</th>
+              <th>Documento</th>
+              <th>Plan</th>
+              <th>Validacion</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of bulkRows(); track row.rowNumber) {
+              <tr>
+                <td class="cell-mono">#{{ row.rowNumber }}</td>
+                <td>
+                  @if (row.normalizedCode) {
+                    <span class="badge badge-violet mono">{{ row.normalizedCode }}</span>
+                  } @else if (row.rawCode) {
+                    <span class="badge badge-danger mono">{{ row.rawCode }}</span>
+                  } @else {
+                    <span class="badge badge-info">
+                      <i class="fas fa-wand-magic-sparkles"></i> Automatico
+                    </span>
+                  }
+                </td>
+                <td>
+                  <div class="cell-main">{{ row.fullName || '—' }}</div>
+                  <div class="cell-sub">
+                    {{ row.phone || 'Sin tel.' }} · {{ row.address || 'Sin direccion' }}
+                  </div>
+                </td>
+                <td class="cell-mono">{{ row.document || '—' }}</td>
+                <td>
+                  @if (row.planName) {
+                    <span class="badge badge-success">{{ row.planName }}</span>
+                  } @else if (row.rawPlan) {
+                    <span class="badge badge-warning">{{ row.rawPlan }}</span>
+                  } @else {
+                    <span class="cell-sub">Sin plan</span>
+                  }
+                </td>
+                <td>
+                  @if (row.errors.length > 0) {
+                    <span class="badge badge-danger">Error</span>
+                    <div class="cell-sub" style="color: var(--danger)">
+                      {{ row.errors.join(' ') }}
+                    </div>
+                  } @else if (row.warnings.length > 0) {
+                    <span class="badge badge-warning">Aviso</span>
+                    <div class="cell-sub">{{ row.warnings.join(' ') }}</div>
+                  } @else {
+                    <span class="badge badge-success">Listo</span>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+
+    @if (bulkImporting()) {
+      <div style="margin-top: 1rem">
+        <div class="progress-label">
+          <span>Importando clientes…</span>
+          <b class="mono">{{ bulkProgress().done }} / {{ bulkProgress().total }}</b>
+        </div>
+        <div class="progress">
+          <span
+            [style.width.%]="
+              bulkProgress().total > 0 ? (bulkProgress().done / bulkProgress().total) * 100 : 0
+            "
+          ></span>
+        </div>
+      </div>
+    }
+
+    @if (bulkSummary(); as summary) {
+      <div
+        class="alert"
+        [class.alert-success]="summary.failed.length === 0 && summary.created > 0"
+        [class.alert-warning]="summary.failed.length > 0 && summary.created > 0"
+        [class.alert-danger]="summary.created === 0"
+        style="margin-top: 1rem"
+      >
+        <i
+          class="fas"
+          [class.fa-circle-check]="summary.failed.length === 0 && summary.created > 0"
+          [class.fa-triangle-exclamation]="summary.failed.length > 0 || summary.created === 0"
+        ></i>
+        <div>
+          <b>Resultado del cargue:</b>
+          {{ summary.created }} creado(s)
+          @if (summary.skippedInvalid > 0) {
+            · {{ summary.skippedInvalid }} omitido(s) por validacion
+          }
+          @if (summary.failed.length > 0) {
+            · {{ summary.failed.length }} error(es) del servidor:
+            <ul style="margin: 0.35rem 0 0 1.1rem; font-size: 0.8rem">
+              @for (item of summary.failed; track item.rowNumber) {
+                <li>Fila #{{ item.rowNumber }} ({{ item.fullName }}): {{ item.reason }}</li>
+              }
+            </ul>
+          }
+        </div>
+      </div>
+    }
+
+    <ng-container modalFooter>
+      <button
+        type="button"
+        class="btn btn-outline"
+        [disabled]="bulkImporting()"
+        (click)="closeBulkModal()"
+      >
+        {{ bulkSummary() ? 'Cerrar' : 'Cancelar' }}
+      </button>
+      @if (!bulkSummary()) {
+        <button
+          appRipple
+          type="button"
+          class="btn btn-grad"
+          [disabled]="bulkImporting() || bulkStats().valid === 0"
+          (click)="executeBulkImport()"
+        >
+          @if (bulkImporting()) {
+            <i class="fas fa-circle-notch" style="animation: spinSlow 1s linear infinite"></i>
+            Importando ({{ bulkProgress().done }}/{{ bulkProgress().total }})…
+          } @else {
+            <i class="fas fa-file-arrow-up"></i>
+            Importar {{ bulkStats().valid }} cliente(s)
+          }
+        </button>
+      }
     </ng-container>
   </app-modal>
 }

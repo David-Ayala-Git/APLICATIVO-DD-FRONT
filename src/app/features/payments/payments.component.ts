@@ -129,6 +129,7 @@ export class PaymentsComponent {
   });
 
   protected readonly methodValue = signal<PaymentMethod>('MANUAL');
+  private referenceEditedManually = false;
 
   protected readonly stats = computed(() => {
     const all = this.payments.value();
@@ -239,7 +240,12 @@ export class PaymentsComponent {
     this.search.set('');
     this.selectedInvoiceId.set(null);
     this.methodValue.set('MANUAL');
-    this.manualForm.reset({ method: 'MANUAL', amount: 0, externalReference: '' });
+    this.referenceEditedManually = false;
+    this.manualForm.reset({
+      method: 'MANUAL',
+      amount: 0,
+      externalReference: this.generatePaymentReference('MANUAL'),
+    });
     this.registering.set(true);
   }
 
@@ -259,6 +265,38 @@ export class PaymentsComponent {
 
   protected onMethodChange(method: PaymentMethod): void {
     this.methodValue.set(method);
+    if (!this.referenceEditedManually) {
+      this.manualForm.controls.externalReference.setValue(this.generatePaymentReference(method));
+    }
+  }
+
+  protected onReferenceInput(): void {
+    this.referenceEditedManually = true;
+  }
+
+  protected regenerateReference(): void {
+    this.referenceEditedManually = false;
+    this.manualForm.controls.externalReference.setValue(
+      this.generatePaymentReference(this.methodValue()),
+    );
+  }
+
+  private generatePaymentReference(method: PaymentMethod): string {
+    const prefix = method === 'NEQUI' ? 'NEQ' : 'MAN';
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    const existing = new Set(this.payments.value().map((p) => p.externalReference));
+
+    for (let attempt = 0; attempt < 15; attempt++) {
+      const rand = Math.floor(1000 + Math.random() * 9000);
+      const candidate = `${prefix}-${y}${m}${d}-${rand}`;
+      if (!existing.has(candidate)) {
+        return candidate;
+      }
+    }
+    return `${prefix}-${y}${m}${d}-${String(now.getTime()).slice(-5)}`;
   }
 
   protected selectInvoice(row: PayableInvoice): void {
