@@ -11,6 +11,7 @@ export const API = {
     login: `${base}/api/auth/login`,
     tenants: `${base}/api/auth/tenants`,
     users: `${base}/api/auth/users`,
+    audit: `${base}/api/auth/audit`,
   },
   crm: {
     clients: `${base}/api/crm/clients`,

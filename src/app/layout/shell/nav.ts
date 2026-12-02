@@ -83,6 +83,7 @@ export const NAV: NavSection[] = [
     label: 'Sistema',
     items: [
       { path: 'reports', label: 'Reportes', icon: 'fas fa-chart-line' },
+      { path: 'audit', label: 'Auditoria', icon: 'fas fa-shield-halved' },
       { path: 'modules', label: 'Modulos', icon: 'fas fa-cubes' },
       { path: 'settings', label: 'Configuracion', icon: 'fas fa-sliders' },
     ],

@@ -114,3 +114,37 @@ export interface JwtClaims {
   exp: number;
   iat?: number;
 }
+
+export type AuditModule =
+  | 'auth'
+  | 'crm'
+  | 'billing'
+  | 'network'
+  | 'support'
+  | 'comms'
+  | 'reports';
+
+export interface AuditLogEntry {
+  id: string;
+  module: AuditModule | string;
+  tenantId: string | null;
+  tenantName: string | null;
+  userId: string | null;
+  userName: string;
+  userEmail: string | null;
+  userRole: Role | string | null;
+  action: string;
+  detail: string | null;
+  createdAt: string;
+}
+
+export interface AuditLogQuery {
+  module?: string;
+  action?: string;
+  userId?: string;
+  tenantId?: string;
+  q?: string;
+  from?: string;
+  to?: string;
+  limit?: number;
+}

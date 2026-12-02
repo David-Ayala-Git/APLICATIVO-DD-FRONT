@@ -30,6 +30,7 @@ const PAGE_ACCESS: Record<string, PageAccess> = {
   ai: { module: 'comms', roles: ['ADMIN_ISP', 'OPERADOR', 'CARTERA'] },
   automation: { module: 'automation', roles: ['ADMIN_ISP'] },
   reports: { module: 'reports', roles: ['ADMIN_ISP', 'CARTERA'] },
+  audit: { roles: ['SUPER_ADMIN', 'ADMIN_ISP'] },
   modules: { roles: ['SUPER_ADMIN', 'ADMIN_ISP'] },
 };
 
@@ -92,6 +93,7 @@ const PAGE_ORDER: PageMeta[] = [
   { path: 'ai', label: 'Agentes de IA', icon: 'fas fa-robot' },
   { path: 'automation', label: 'Automatizacion', icon: 'fas fa-diagram-project' },
   { path: 'reports', label: 'Reportes', icon: 'fas fa-chart-line' },
+  { path: 'audit', label: 'Auditoria', icon: 'fas fa-shield-halved' },
   { path: 'modules', label: 'Modulos', icon: 'fas fa-cubes' },
   { path: 'settings', label: 'Configuracion', icon: 'fas fa-sliders' },
 ];
@@ -114,6 +116,7 @@ const ROLE_GUIDES: Record<Role, RoleGuide> = {
     restrictions: 'No accede a pantallas operativas de un ISP concreto (CRM, red, finanzas, soporte o reportes).',
     modes: {
       dashboard: { mode: 'full', label: 'Consola plataforma' },
+      audit: { mode: 'full', label: 'Todos los ISP' },
       modules: { mode: 'full', label: 'Todos los ISP' },
       settings: { mode: 'full', label: 'Todos los ISP' },
     },

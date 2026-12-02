@@ -42,10 +42,15 @@ describe('canAccessPage', () => {
     expect(canAccessPage('tickets', 'ADMIN_ISP', t)).toBe(false);
   });
 
-  it('el Super Admin (sin tenant) no ve paginas de negocio pero si Modulos', () => {
+  it('el Super Admin (sin tenant) no ve paginas de negocio pero si Modulos y Auditoria', () => {
     expect(canAccessPage('crm', 'SUPER_ADMIN', null)).toBe(false);
     expect(canAccessPage('billing', 'SUPER_ADMIN', null)).toBe(false);
     expect(canAccessPage('modules', 'SUPER_ADMIN', null)).toBe(true);
+    expect(canAccessPage('audit', 'SUPER_ADMIN', null)).toBe(true);
+    expect(canAccessPage('audit', 'ADMIN_ISP', full)).toBe(true);
+    expect(canAccessPage('audit', 'OPERADOR', full)).toBe(false);
+    expect(canAccessPage('audit', 'CARTERA', full)).toBe(false);
+    expect(canAccessPage('audit', 'TECNICO', full)).toBe(false);
   });
 
   it('sin rol no se abre nada restringido', () => {
@@ -54,7 +59,7 @@ describe('canAccessPage', () => {
 
   it('resume los modulos y permisos de cada rol base para los administradores', () => {
     const superAdmin = getRolePermissionSummary('SUPER_ADMIN', null);
-    expect(superAdmin.pages.map((p) => p.path)).toEqual(['dashboard', 'modules', 'settings']);
+    expect(superAdmin.pages.map((p) => p.path)).toEqual(['dashboard', 'audit', 'modules', 'settings']);
 
     const tech = getRolePermissionSummary('TECNICO', full);
     expect(tech.pages.some((p) => p.path === 'gpon' && p.mode === 'full')).toBe(true);

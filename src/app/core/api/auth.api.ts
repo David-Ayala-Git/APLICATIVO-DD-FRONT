@@ -1,8 +1,10 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 
 import {
+  AuditLogEntry,
+  AuditLogQuery,
   CreateCustomRoleRequest,
   CreateTenantRequest,
   CreateUserRequest,
@@ -86,5 +88,18 @@ export class AuthApi {
   /** 409 si hay usuarios asignados: hay que reasignarlos antes de borrar. */
   deleteRole(tenantId: string, roleId: string): Observable<void> {
     return this.http.delete<void>(`${API.auth.tenants}/${tenantId}/roles/${roleId}`);
+  }
+
+  /** Trazabilidad de acciones por usuario. Solo SUPER_ADMIN y ADMIN_ISP (403 al resto). */
+  auditLogs(query?: AuditLogQuery): Observable<AuditLogEntry[]> {
+    let params = new HttpParams();
+    if (query) {
+      for (const [key, value] of Object.entries(query)) {
+        if (value !== undefined && value !== null && String(value).trim() !== '') {
+          params = params.set(key, String(value).trim());
+        }
+      }
+    }
+    return this.http.get<AuditLogEntry[]>(API.auth.audit, { params });
   }
 }

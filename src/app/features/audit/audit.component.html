@@ -1,0 +1,370 @@
+<div class="page">
+  <app-page-head
+    title="Auditoria y trazabilidad"
+    subtitle="Historial de acciones realizadas por cada usuario en clientes, dispositivos, pagos, facturacion y configuracion"
+  >
+    <button
+      appRipple
+      type="button"
+      class="btn btn-outline btn-sm"
+      [disabled]="logs.loading() || filtered().length === 0"
+      (click)="exportCsv()"
+    >
+      <i class="fas fa-file-csv"></i> Exportar CSV
+    </button>
+    <button
+      appRipple
+      type="button"
+      class="btn btn-grad btn-sm"
+      [disabled]="logs.loading()"
+      (click)="applyFilters()"
+    >
+      <i class="fas fa-rotate"></i> Actualizar
+    </button>
+  </app-page-head>
+
+  <div class="stats-grid">
+    <app-stat-card
+      label="Eventos visibles"
+      [value]="stats().total"
+      icon="fas fa-shield-halved"
+      tone="violet"
+      [note]="'Limite consulta: ' + limitFilter()"
+    />
+    <app-stat-card
+      label="Acciones hoy"
+      [value]="stats().today"
+      icon="fas fa-clock-rotate-left"
+      tone="cyan"
+    />
+    <app-stat-card
+      label="Usuarios con actividad"
+      [value]="stats().activeUsers"
+      icon="fas fa-user-check"
+      tone="green"
+    />
+    <app-stat-card
+      label="Modulo mas activo"
+      [value]="stats().topModule"
+      icon="fas fa-layer-group"
+      tone="orange"
+      [note]="stats().topModuleCount > 0 ? stats().topModuleCount + ' evento(s)' : ''"
+    />
+  </div>
+
+  <div class="alert alert-info" style="margin-bottom: 1rem">
+    <i class="fas fa-lock"></i>
+    <span>
+      Vista exclusiva para <b>{{ isSuperAdmin() ? 'Super Admin y Administradores' : 'Administrador del ISP' }}</b>.
+      Cada operacion queda asociada automaticamente al usuario autenticado y las credenciales se ocultan antes de guardarse.
+    </span>
+  </div>
+
+  <div class="card">
+    <div class="card-header" style="flex-wrap: wrap; gap: 0.65rem">
+      <div class="topbar-search" style="min-width: 240px; flex: 1 1 240px">
+        <i class="fas fa-search"></i>
+        <input
+          placeholder="Buscar por usuario, accion, referencia, cliente o detalle…"
+          [value]="search()"
+          (input)="search.set($any($event.target).value)"
+          aria-label="Buscar en auditoria"
+        />
+      </div>
+
+      <div class="row-wrap" style="gap: 0.5rem">
+        <select
+          class="form-control"
+          style="width: auto; padding: 0.4rem 2.2rem 0.4rem 0.7rem; font-size: 0.8rem"
+          [value]="moduleFilter()"
+          (change)="moduleFilter.set($any($event.target).value); applyFilters()"
+          aria-label="Filtrar por modulo"
+        >
+          <option value="ALL">Todos los modulos</option>
+          @for (m of moduleOptions; track m.value) {
+            <option [value]="m.value">{{ m.label }}</option>
+          }
+        </select>
+
+        <select
+          class="form-control"
+          style="width: auto; padding: 0.4rem 2.2rem 0.4rem 0.7rem; font-size: 0.8rem"
+          [value]="userFilter()"
+          (change)="userFilter.set($any($event.target).value); applyFilters()"
+          aria-label="Filtrar por usuario"
+        >
+          <option value="ALL">Todos los usuarios</option>
+          @for (u of users.value(); track u.id) {
+            <option [value]="u.id">{{ u.fullName }} ({{ u.email }})</option>
+          }
+        </select>
+
+        @if (isSuperAdmin() && tenants.value().length > 0) {
+          <select
+            class="form-control"
+            style="width: auto; padding: 0.4rem 2.2rem 0.4rem 0.7rem; font-size: 0.8rem"
+            [value]="tenantFilter()"
+            (change)="tenantFilter.set($any($event.target).value); applyFilters()"
+            aria-label="Filtrar por proveedor"
+          >
+            <option value="ALL">Todos los proveedores</option>
+            @for (t of tenants.value(); track t.id) {
+              <option [value]="t.slug">{{ t.name }} ({{ t.slug }})</option>
+            }
+          </select>
+        }
+
+        <input
+          type="date"
+          class="form-control"
+          style="width: auto; padding: 0.36rem 0.65rem; font-size: 0.8rem"
+          [value]="fromDate()"
+          (change)="fromDate.set($any($event.target).value); applyFilters()"
+          aria-label="Desde fecha"
+          title="Desde fecha"
+        />
+
+        <input
+          type="date"
+          class="form-control"
+          style="width: auto; padding: 0.36rem 0.65rem; font-size: 0.8rem"
+          [value]="toDate()"
+          (change)="toDate.set($any($event.target).value); applyFilters()"
+          aria-label="Hasta fecha"
+          title="Hasta fecha"
+        />
+
+        <select
+          class="form-control"
+          style="width: auto; padding: 0.4rem 2.1rem 0.4rem 0.7rem; font-size: 0.8rem"
+          [value]="limitFilter()"
+          (change)="limitFilter.set(+$any($event.target).value); applyFilters()"
+          aria-label="Limite de registros"
+        >
+          <option [value]="100">Ultimos 100</option>
+          <option [value]="200">Ultimos 200</option>
+          <option [value]="500">Ultimos 500</option>
+        </select>
+
+        <button
+          type="button"
+          class="btn btn-outline btn-sm"
+          (click)="resetFilters()"
+          title="Limpiar filtros"
+        >
+          <i class="fas fa-filter-circle-xmark"></i> Limpiar
+        </button>
+      </div>
+    </div>
+
+    <app-async-state
+      [loading]="logs.loading()"
+      [error]="logs.error()"
+      [empty]="!logs.loading() && !logs.error() && filtered().length === 0"
+      loadingText="Consultando registros de auditoria…"
+      emptyIcon="fas fa-shield-halved"
+      emptyTitle="Sin eventos de auditoria"
+      emptyText="Cuando los usuarios creen clientes, registren dispositivos, emitan facturas o registren pagos aparecera la trazabilidad aqui."
+      (retry)="applyFilters()"
+    />
+
+    @if (!logs.loading() && !logs.error() && filtered().length > 0) {
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Fecha y hora</th>
+              <th>Usuario</th>
+              <th>Modulo</th>
+              <th>Accion</th>
+              @if (isSuperAdmin()) {
+                <th>Proveedor</th>
+              }
+              <th>Resumen</th>
+              <th style="text-align: right">Detalle</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (entry of pager.items(); track entry.id) {
+              @let mod = auditModuleMeta(entry.module);
+              @let act = auditActionLabel(entry.action);
+              @let preview = previewFields(entry.detail);
+              <tr>
+                <td style="white-space: nowrap">
+                  <div class="cell-main">{{ entry.createdAt | date: 'dd/MM/yyyy' }}</div>
+                  <div class="cell-sub mono">{{ entry.createdAt | date: 'HH:mm:ss' }}</div>
+                </td>
+
+                <td>
+                  <div class="user-cell">
+                    <div class="avatar">{{ initials(entry.userName) }}</div>
+                    <div>
+                      <div class="cell-main">{{ entry.userName }}</div>
+                      <div class="cell-sub" style="display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap">
+                        @if (entry.userEmail) {
+                          <span>{{ entry.userEmail }}</span>
+                        }
+                        @if (entry.userRole) {
+                          <app-status-badge [label]="roleLabel(entry.userRole)" />
+                        }
+                      </div>
+                    </div>
+                  </div>
+                </td>
+
+                <td>
+                  <span class="badge {{ mod.badge }}">
+                    <i class="{{ mod.icon }}"></i> {{ mod.label }}
+                  </span>
+                </td>
+
+                <td>
+                  <app-status-badge [label]="act" />
+                  <div class="cell-sub mono" style="margin-top: 0.2rem">{{ entry.action }}</div>
+                </td>
+
+                @if (isSuperAdmin()) {
+                  <td>
+                    <div class="cell-main">{{ entry.tenantName || 'Plataforma' }}</div>
+                    @if (entry.tenantId) {
+                      <div class="cell-sub mono">{{ entry.tenantId }}</div>
+                    }
+                  </td>
+                }
+
+                <td style="max-width: 320px">
+                  @if (preview.length > 0) {
+                    <div style="display: flex; flex-wrap: wrap; gap: 0.3rem">
+                      @for (f of preview; track $index) {
+                        <span
+                          class="badge badge-gray"
+                          style="font-weight: 500; max-width: 100%; overflow: hidden; text-overflow: ellipsis"
+                        >
+                          <b>{{ f.label }}:</b>&nbsp;{{ f.value }}
+                        </span>
+                      }
+                    </div>
+                  } @else if (entry.detail && entry.detail !== '[]') {
+                    <div
+                      class="cell-sub mono"
+                      style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 300px"
+                    >
+                      {{ entry.detail }}
+                    </div>
+                  } @else {
+                    <span class="cell-sub">Sin parametros adicionales</span>
+                  }
+                </td>
+
+                <td style="text-align: right; white-space: nowrap">
+                  <button
+                    appRipple
+                    type="button"
+                    class="btn btn-outline btn-sm"
+                    (click)="openDetail(entry)"
+                  >
+                    <i class="fas fa-eye"></i> Ver
+                  </button>
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+      <app-table-pager [pager]="pager" />
+    }
+  </div>
+</div>
+
+@if (selectedEntry(); as entry) {
+  @let mod = auditModuleMeta(entry.module);
+  @let act = auditActionLabel(entry.action);
+  <app-modal title="Detalle de evento de auditoria" wide (close)="closeDetail()">
+    <div class="grid-2" style="gap: 0.85rem; margin-bottom: 1rem">
+      <div class="card" style="box-shadow: none">
+        <div class="card-body" style="padding: 0.85rem 1rem">
+          <div class="cell-sub" style="margin-bottom: 0.25rem">Usuario responsable</div>
+          <div class="cell-main">{{ entry.userName }}</div>
+          @if (entry.userEmail) {
+            <div class="cell-sub">{{ entry.userEmail }}</div>
+          }
+          <div style="margin-top: 0.4rem; display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap">
+            @if (entry.userRole) {
+              <app-status-badge [label]="roleLabel(entry.userRole)" />
+            }
+            @if (entry.userId) {
+              <span class="cell-sub mono">{{ entry.userId }}</span>
+            }
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="box-shadow: none">
+        <div class="card-body" style="padding: 0.85rem 1rem">
+          <div class="cell-sub" style="margin-bottom: 0.25rem">Evento y momento</div>
+          <div style="display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; margin-bottom: 0.35rem">
+            <span class="badge {{ mod.badge }}"><i class="{{ mod.icon }}"></i> {{ mod.label }}</span>
+            <app-status-badge [label]="act" />
+          </div>
+          <div class="cell-sub mono">{{ entry.action }}</div>
+          <div class="cell-sub" style="margin-top: 0.3rem">
+            {{ entry.createdAt | date: 'dd/MM/yyyy HH:mm:ss' }} · Proveedor:
+            <b>{{ entry.tenantName || entry.tenantId || 'Plataforma' }}</b>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    @if (selectedFields().length > 0) {
+      <div style="margin-bottom: 1rem">
+        <div class="cell-main" style="margin-bottom: 0.5rem">Datos registrados</div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Campo</th>
+                <th>Valor</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (f of selectedFields(); track $index) {
+                <tr>
+                  <td>
+                    <span class="cell-main">{{ f.label }}</span>
+                    @if (f.label !== f.key) {
+                      <span class="cell-sub mono"> ({{ f.key }})</span>
+                    }
+                  </td>
+                  <td class="mono" style="word-break: break-word">{{ f.value }}</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    }
+
+    <div>
+      <div class="cell-main" style="margin-bottom: 0.4rem">Traza completa</div>
+      <pre
+        class="mono"
+        style="
+          margin: 0;
+          padding: 0.75rem 0.9rem;
+          border-radius: 10px;
+          background: var(--surface-2, rgba(15, 23, 42, 0.05));
+          border: 1px solid var(--border);
+          font-size: 0.78rem;
+          white-space: pre-wrap;
+          word-break: break-word;
+          max-height: 220px;
+          overflow: auto;
+        "
+      >{{ entry.detail || 'Sin detalle adicional' }}</pre>
+    </div>
+
+    <div modalFooter>
+      <button type="button" class="btn btn-outline btn-sm" (click)="closeDetail()">Cerrar</button>
+    </div>
+  </app-modal>
+}

@@ -136,6 +136,12 @@ export const routes: Routes = [
           import('./features/reports/reports.component').then((m) => m.ReportsComponent),
       },
       {
+        path: 'audit',
+        data: { title: 'Auditoria y trazabilidad', subtitle: 'Registro de acciones por usuario' },
+        loadComponent: () =>
+          import('./features/audit/audit.component').then((m) => m.AuditComponent),
+      },
+      {
         path: 'modules',
         data: { title: 'Modulos', subtitle: 'Activacion modular por proveedor' },
         loadComponent: () =>
