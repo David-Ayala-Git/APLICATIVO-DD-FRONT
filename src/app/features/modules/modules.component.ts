@@ -142,6 +142,12 @@ export class ModulesComponent {
           description:
             'Muestra en Pagos el boton para registrar efectivo o Nequi confirmado a mano.',
         },
+        {
+          key: 'periodSelector',
+          label: 'Selector de periodos anteriores',
+          description:
+            'Permite cambiar de mes en Facturacion y Pagos; si se desactiva, solo se muestra el periodo actual.',
+        },
       ],
     },
     {

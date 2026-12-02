@@ -52,12 +52,14 @@ export const PAGE_ACTIONS: Record<string, PermissionAction[]> = {
     { key: 'inventory:delete', label: 'Eliminar equipos' },
   ],
   billing: [
+    { key: 'billing:periods', label: 'Consultar periodos anteriores' },
     { key: 'billing:run', label: 'Facturacion masiva' },
     { key: 'billing:create', label: 'Emitir factura manual' },
     { key: 'billing:edit', label: 'Editar facturas' },
     { key: 'billing:delete', label: 'Eliminar facturas' },
   ],
   payments: [
+    { key: 'payments:periods', label: 'Consultar periodos anteriores' },
     { key: 'payments:register', label: 'Registrar pago manual' },
     { key: 'payments:edit', label: 'Editar pagos' },
     { key: 'payments:delete', label: 'Eliminar pagos' },

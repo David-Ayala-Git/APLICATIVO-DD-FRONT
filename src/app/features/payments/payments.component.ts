@@ -80,6 +80,15 @@ export class PaymentsComponent {
   private readonly fb = inject(FormBuilder);
   private readonly tenantService = inject(TenantService);
 
+  /** Apagable desde Modulos -> Facturacion y pagos -> "Selector de periodos anteriores" o por rol. */
+  protected readonly periodSelectorEnabled = this.tenantService.featureEnabled(
+    'billing',
+    'periodSelector',
+  );
+  protected readonly canSelectPeriod = computed(
+    () => this.periodSelectorEnabled() && this.tenantService.hasAction('payments:periods'),
+  );
+
   /** Apagable desde Modulos -> Facturacion y pagos -> "Registrar pago manual". */
   protected readonly manualPaymentsEnabled = this.tenantService.featureEnabled(
     'billing',
@@ -159,26 +168,31 @@ export class PaymentsComponent {
     );
   }
 
+  /** Si el selector de periodos esta deshabilitado, siempre bloquea la vista al periodo actual. */
+  protected readonly activePeriod = computed(() =>
+    this.canSelectPeriod() ? this.periodFilter() : this.currentPeriodValue,
+  );
+
   protected readonly periods = computed(() =>
     buildPeriodOptions(
-      [...this.payments.value().map((p) => this.paymentPeriod(p)), this.periodFilter()],
+      [...this.payments.value().map((p) => this.paymentPeriod(p)), this.activePeriod()],
       this.currentPeriodValue,
       6,
     ),
   );
 
-  protected readonly selectedPeriodLabel = computed(() => periodLabel(this.periodFilter()));
+  protected readonly selectedPeriodLabel = computed(() => periodLabel(this.activePeriod()));
   protected readonly isViewingCurrentMonth = computed(
-    () => this.periodFilter() === this.currentPeriodValue,
+    () => this.activePeriod() === this.currentPeriodValue,
   );
   protected readonly canStepNext = computed(() => {
     const latest = this.periods()[0];
-    return !!latest && this.periodFilter() < latest;
+    return !!latest && this.activePeriod() < latest;
   });
 
   /** Pagos correspondientes exclusivamente al mes seleccionado. */
   protected readonly periodPayments = computed(() => {
-    const period = this.periodFilter();
+    const period = this.activePeriod();
     return this.payments.value().filter((p) => this.paymentPeriod(p) === period);
   });
 
@@ -234,8 +248,18 @@ export class PaymentsComponent {
       .sort((a, b) => ((a.paidAt ?? '') < (b.paidAt ?? '') ? 1 : -1));
   });
 
+  protected selectPeriod(period: string): void {
+    if (!this.canSelectPeriod()) {
+      return;
+    }
+    this.periodFilter.set(period);
+  }
+
   protected stepPeriod(deltaMonths: number): void {
-    const next = shiftPeriod(this.periodFilter(), deltaMonths);
+    if (!this.canSelectPeriod()) {
+      return;
+    }
+    const next = shiftPeriod(this.activePeriod(), deltaMonths);
     const latest = this.periods()[0] ?? this.currentPeriodValue;
     if (deltaMonths > 0 && next > latest) {
       return;

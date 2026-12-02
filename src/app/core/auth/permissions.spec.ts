@@ -53,4 +53,15 @@ describe('granular role permissions', () => {
     const serialized = serializeEditorPermissions(expandedLegacy, ['dashboard', 'crm', 'plans']);
     expect(serialized).toEqual(['crm', 'crm:view', 'crm:create']);
   });
+
+  it('controls historical period selector permissions independently for billing and payments', () => {
+    const currentOnly = ['dashboard', 'billing', 'billing:view', 'payments', 'payments:view', 'payments:register'];
+    expect(hasActionPermission(currentOnly, 'billing:periods')).toBe(false);
+    expect(hasActionPermission(currentOnly, 'payments:periods')).toBe(false);
+    expect(hasActionPermission(currentOnly, 'payments:register')).toBe(true);
+
+    const withHistory = [...currentOnly, 'billing:periods', 'payments:periods'];
+    expect(hasActionPermission(withHistory, 'billing:periods')).toBe(true);
+    expect(hasActionPermission(withHistory, 'payments:periods')).toBe(true);
+  });
 });

@@ -54,6 +54,14 @@ export class BillingComponent {
   private readonly fb = inject(FormBuilder);
   private readonly tenantService = inject(TenantService);
 
+  /** Apagable desde Modulos -> Facturacion y pagos -> "Selector de periodos anteriores" o por rol. */
+  protected readonly periodSelectorEnabled = this.tenantService.featureEnabled(
+    'billing',
+    'periodSelector',
+  );
+  protected readonly canSelectPeriod = computed(
+    () => this.periodSelectorEnabled() && this.tenantService.hasAction('billing:periods'),
+  );
   protected readonly canRunBilling = this.tenantService.can('billing:run');
   protected readonly canCreateInvoice = this.tenantService.can('billing:create');
   protected readonly canEditInvoice = this.tenantService.can('billing:edit');
@@ -112,26 +120,31 @@ export class BillingComponent {
     status: ['PENDING' as InvoiceStatus, Validators.required],
   });
 
+  /** Si el selector de periodos esta deshabilitado, siempre bloquea la vista al periodo actual. */
+  protected readonly activePeriod = computed(() =>
+    this.canSelectPeriod() ? this.periodFilter() : this.currentPeriodValue,
+  );
+
   protected readonly periods = computed(() =>
     buildPeriodOptions(
-      [...this.invoices.value().map((i) => i.period), this.periodFilter()],
+      [...this.invoices.value().map((i) => i.period), this.activePeriod()],
       this.currentPeriodValue,
       6,
     ),
   );
 
-  protected readonly selectedPeriodLabel = computed(() => periodLabel(this.periodFilter()));
+  protected readonly selectedPeriodLabel = computed(() => periodLabel(this.activePeriod()));
   protected readonly isViewingCurrentMonth = computed(
-    () => this.periodFilter() === this.currentPeriodValue,
+    () => this.activePeriod() === this.currentPeriodValue,
   );
   protected readonly canStepNext = computed(() => {
     const latest = this.periods()[0];
-    return !!latest && this.periodFilter() < latest;
+    return !!latest && this.activePeriod() < latest;
   });
 
   /** Facturas pertenecientes exclusivamente al mes seleccionado. */
   protected readonly periodInvoices = computed(() => {
-    const period = this.periodFilter();
+    const period = this.activePeriod();
     return this.invoices.value().filter((inv) => inv.period === period);
   });
 
@@ -173,8 +186,18 @@ export class BillingComponent {
       .sort((a, b) => (a.issuedAt < b.issuedAt ? 1 : -1));
   });
 
+  protected selectPeriod(period: string): void {
+    if (!this.canSelectPeriod()) {
+      return;
+    }
+    this.periodFilter.set(period);
+  }
+
   protected stepPeriod(deltaMonths: number): void {
-    const next = shiftPeriod(this.periodFilter(), deltaMonths);
+    if (!this.canSelectPeriod()) {
+      return;
+    }
+    const next = shiftPeriod(this.activePeriod(), deltaMonths);
     const latest = this.periods()[0] ?? this.currentPeriodValue;
     if (deltaMonths > 0 && next > latest) {
       return;

@@ -35,51 +35,53 @@
       }
     </div>
 
-    <div class="period-bar-controls">
-      <button
-        type="button"
-        class="btn btn-outline btn-sm"
-        title="Mes anterior"
-        aria-label="Mes anterior"
-        (click)="stepPeriod(-1)"
-      >
-        <i class="fas fa-chevron-left"></i>
-      </button>
-
-      <select
-        class="form-control period-bar-select"
-        [value]="periodFilter()"
-        (change)="periodFilter.set($any($event.target).value)"
-        aria-label="Seleccionar mes de pagos"
-      >
-        @for (period of periods(); track period) {
-          <option [value]="period">
-            {{ periodLabel(period) }}{{ period === currentPeriodValue ? ' (Actual)' : '' }}
-          </option>
-        }
-      </select>
-
-      <button
-        type="button"
-        class="btn btn-outline btn-sm"
-        title="Mes siguiente"
-        aria-label="Mes siguiente"
-        [disabled]="!canStepNext()"
-        (click)="stepPeriod(1)"
-      >
-        <i class="fas fa-chevron-right"></i>
-      </button>
-
-      @if (!isViewingCurrentMonth()) {
+    @if (canSelectPeriod()) {
+      <div class="period-bar-controls">
         <button
           type="button"
           class="btn btn-outline btn-sm"
-          (click)="goToCurrentPeriod()"
+          title="Mes anterior"
+          aria-label="Mes anterior"
+          (click)="stepPeriod(-1)"
         >
-          <i class="fas fa-calendar-check"></i> Mes actual
+          <i class="fas fa-chevron-left"></i>
         </button>
-      }
-    </div>
+
+        <select
+          class="form-control period-bar-select"
+          [value]="activePeriod()"
+          (change)="selectPeriod($any($event.target).value)"
+          aria-label="Seleccionar mes de pagos"
+        >
+          @for (period of periods(); track period) {
+            <option [value]="period">
+              {{ periodLabel(period) }}{{ period === currentPeriodValue ? ' (Actual)' : '' }}
+            </option>
+          }
+        </select>
+
+        <button
+          type="button"
+          class="btn btn-outline btn-sm"
+          title="Mes siguiente"
+          aria-label="Mes siguiente"
+          [disabled]="!canStepNext()"
+          (click)="stepPeriod(1)"
+        >
+          <i class="fas fa-chevron-right"></i>
+        </button>
+
+        @if (!isViewingCurrentMonth()) {
+          <button
+            type="button"
+            class="btn btn-outline btn-sm"
+            (click)="goToCurrentPeriod()"
+          >
+            <i class="fas fa-calendar-check"></i> Mes actual
+          </button>
+        }
+      </div>
+    }
   </div>
 
   <div class="stats-grid">
@@ -200,7 +202,9 @@
         [emptyTitle]="'Sin pagos en ' + selectedPeriodLabel()"
         [emptyText]="
           periodPayments().length === 0
-            ? 'No hay pagos registrados en ' + selectedPeriodLabel() + '. Registra un pago manual o selecciona otro mes para consultar el historial.'
+            ? canSelectPeriod()
+              ? 'No hay pagos registrados en ' + selectedPeriodLabel() + '. Registra un pago manual o selecciona otro mes para consultar el historial.'
+              : 'No hay pagos registrados en ' + selectedPeriodLabel() + '.'
             : 'Ningun pago de ' + selectedPeriodLabel() + ' coincide con el filtro actual.'
         "
         (retry)="payments.reload()"
