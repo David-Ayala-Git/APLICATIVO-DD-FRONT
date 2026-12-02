@@ -19,6 +19,69 @@
     }
   </app-page-head>
 
+  <div class="period-bar">
+    <div class="period-bar-info">
+      <div class="period-bar-icon">
+        <i class="fas fa-calendar-days"></i>
+      </div>
+      <div>
+        <div class="cell-sub">Periodo mostrado</div>
+        <div class="period-bar-title">{{ selectedPeriodLabel() }}</div>
+      </div>
+      @if (isViewingCurrentMonth()) {
+        <span class="badge badge-violet">Mes actual</span>
+      } @else {
+        <span class="badge badge-warning">Historico</span>
+      }
+    </div>
+
+    <div class="period-bar-controls">
+      <button
+        type="button"
+        class="btn btn-outline btn-sm"
+        title="Mes anterior"
+        aria-label="Mes anterior"
+        (click)="stepPeriod(-1)"
+      >
+        <i class="fas fa-chevron-left"></i>
+      </button>
+
+      <select
+        class="form-control period-bar-select"
+        [value]="periodFilter()"
+        (change)="periodFilter.set($any($event.target).value)"
+        aria-label="Seleccionar mes de pagos"
+      >
+        @for (period of periods(); track period) {
+          <option [value]="period">
+            {{ periodLabel(period) }}{{ period === currentPeriodValue ? ' (Actual)' : '' }}
+          </option>
+        }
+      </select>
+
+      <button
+        type="button"
+        class="btn btn-outline btn-sm"
+        title="Mes siguiente"
+        aria-label="Mes siguiente"
+        [disabled]="!canStepNext()"
+        (click)="stepPeriod(1)"
+      >
+        <i class="fas fa-chevron-right"></i>
+      </button>
+
+      @if (!isViewingCurrentMonth()) {
+        <button
+          type="button"
+          class="btn btn-outline btn-sm"
+          (click)="goToCurrentPeriod()"
+        >
+          <i class="fas fa-calendar-check"></i> Mes actual
+        </button>
+      }
+    </div>
+  </div>
+
   <div class="stats-grid">
     <app-stat-card
       label="Pagos recibidos"
@@ -62,14 +125,14 @@
     <div class="card">
       <div class="card-header">
         <h3>Medios de pago</h3>
-        <span class="sub">Sobre el recaudo confirmado</span>
+        <span class="sub">Recaudo confirmado · {{ selectedPeriodLabel() }}</span>
       </div>
       <div class="card-body">
         @if (stats().confirmedAmount === 0) {
           <div class="empty">
             <i class="fas fa-chart-pie"></i>
-            <div class="empty-title">Sin recaudo confirmado</div>
-            <p>Cuando la pasarela confirme el primer pago aparecera el reparto.</p>
+            <div class="empty-title">Sin recaudo en {{ selectedPeriodLabel() }}</div>
+            <p>Cuando se confirme el primer pago del mes aparecera el reparto.</p>
           </div>
         } @else {
           @for (row of byMethod(); track row.method) {
@@ -134,8 +197,12 @@
         [error]="payments.error()"
         [empty]="recent().length === 0"
         emptyIcon="fas fa-credit-card"
-        emptyTitle="Sin pagos que coincidan"
-        emptyText="Aun no hay pagos registrados o ninguno coincide con el filtro."
+        [emptyTitle]="'Sin pagos en ' + selectedPeriodLabel()"
+        [emptyText]="
+          periodPayments().length === 0
+            ? 'No hay pagos registrados en ' + selectedPeriodLabel() + '. Registra un pago manual o selecciona otro mes para consultar el historial.'
+            : 'Ningun pago de ' + selectedPeriodLabel() + ' coincide con el filtro actual.'
+        "
         (retry)="payments.reload()"
       />
 

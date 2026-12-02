@@ -22,7 +22,16 @@ import { StatCardComponent } from '../../shared/components/stat-card.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge.component';
 import { TablePagerComponent } from '../../shared/components/table-pager.component';
 import { RippleDirective } from '../../shared/directives/ripple.directive';
-import { copCompact, cop, lastPeriods, monthShort, normalize, percent } from '../../shared/format';
+import {
+  cop,
+  copCompact,
+  currentPeriod,
+  lastPeriods,
+  monthShort,
+  normalize,
+  percent,
+  periodLabel,
+} from '../../shared/format';
 import { priorityLabel, technologyLabel, ticketStatusLabel } from '../../shared/labels';
 import { paginate } from '../../shared/pagination';
 
@@ -64,6 +73,16 @@ export class DashboardComponent {
       this.tenantService.hasPage(page)
     );
   }
+
+  /** Solo un administrador sin rol personalizado restrictivo ve la serie historica de 12 meses. */
+  protected readonly isFullAdmin = computed(() => {
+    const role = this.auth.role();
+    const hasCustomRestrictions = this.tenantService.effectivePermissions() !== null;
+    return (role === 'ADMIN_ISP' || role === 'SUPER_ADMIN') && !hasCustomRestrictions;
+  });
+
+  protected readonly currentPeriodValue = currentPeriod();
+  protected readonly currentPeriodLabel = periodLabel(this.currentPeriodValue);
 
   protected readonly showCrm = computed(() => this.canSee('crm'));
   protected readonly showPlans = computed(() => this.canSee('plans'));
@@ -241,7 +260,8 @@ export class DashboardComponent {
 
   protected readonly revenueBars = computed<BarDatum[]>(() => {
     const invoices = this.invoices.value();
-    return lastPeriods(12).map((period) => {
+    const periods = this.isFullAdmin() ? lastPeriods(12) : [this.currentPeriodValue];
+    return periods.map((period) => {
       const paid = invoices
         .filter((i) => i.period === period && i.status === 'PAID')
         .reduce((sum, i) => sum + Number(i.amount ?? 0), 0);

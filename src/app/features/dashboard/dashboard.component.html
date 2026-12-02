@@ -149,7 +149,13 @@
             <div class="card-header">
               <div>
                 <h3>Recaudo por periodo</h3>
-                <div class="sub">Facturas en estado PAGADA, ultimos 12 meses</div>
+                <div class="sub">
+                  @if (isFullAdmin()) {
+                    Facturas en estado PAGADA, ultimos 12 meses
+                  } @else {
+                    Facturas en estado PAGADA · mes vigente ({{ currentPeriodLabel }})
+                  }
+                </div>
               </div>
               <div class="row-wrap">
                 @if (invoices.error()) {
@@ -175,8 +181,20 @@
               } @else if (!hasRevenueData()) {
                 <div class="empty">
                   <i class="fas fa-file-invoice-dollar"></i>
-                  <div class="empty-title">Todavia no hay recaudo registrado</div>
-                  <p>Genera la facturacion del mes y registra los pagos para ver la serie.</p>
+                  <div class="empty-title">
+                    @if (isFullAdmin()) {
+                      Todavia no hay recaudo registrado
+                    } @else {
+                      Sin recaudo en {{ currentPeriodLabel }}
+                    }
+                  </div>
+                  <p>
+                    @if (isFullAdmin()) {
+                      Genera la facturacion del mes y registra los pagos para ver la serie.
+                    } @else {
+                      Aun no hay facturas pagadas en el mes vigente.
+                    }
+                  </p>
                 </div>
               } @else {
                 <app-bar-chart [data]="revenueBars()" />

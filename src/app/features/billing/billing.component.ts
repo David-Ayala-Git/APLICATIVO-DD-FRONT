@@ -15,7 +15,15 @@ import { PageHeadComponent } from '../../shared/components/page-head.component';
 import { StatCardComponent } from '../../shared/components/stat-card.component';
 import { TablePagerComponent } from '../../shared/components/table-pager.component';
 import { RippleDirective } from '../../shared/directives/ripple.directive';
-import { cop, copCompact, currentPeriod, normalize, periodLabel } from '../../shared/format';
+import {
+  buildPeriodOptions,
+  cop,
+  copCompact,
+  currentPeriod,
+  normalize,
+  periodLabel,
+  shiftPeriod,
+} from '../../shared/format';
 import { invoiceStatusLabel } from '../../shared/labels';
 import { paginate } from '../../shared/pagination';
 
@@ -61,9 +69,12 @@ export class BillingComponent {
     [] as Plan[],
   );
 
+  protected readonly currentPeriodValue = currentPeriod();
+
   protected readonly search = signal('');
   protected readonly statusFilter = signal<StatusFilter>('ALL');
-  protected readonly periodFilter = signal<string>('ALL');
+  /** Por defecto muestra solo el mes actual (p. ej. 2026-12); el usuario puede cambiar a meses anteriores. */
+  protected readonly periodFilter = signal<string>(this.currentPeriodValue);
   protected readonly creating = signal(false);
   protected readonly editing = signal<Invoice | null>(null);
   protected readonly deleting = signal<Invoice | null>(null);
@@ -101,14 +112,38 @@ export class BillingComponent {
     status: ['PENDING' as InvoiceStatus, Validators.required],
   });
 
+  protected readonly periods = computed(() =>
+    buildPeriodOptions(
+      [...this.invoices.value().map((i) => i.period), this.periodFilter()],
+      this.currentPeriodValue,
+      6,
+    ),
+  );
+
+  protected readonly selectedPeriodLabel = computed(() => periodLabel(this.periodFilter()));
+  protected readonly isViewingCurrentMonth = computed(
+    () => this.periodFilter() === this.currentPeriodValue,
+  );
+  protected readonly canStepNext = computed(() => {
+    const latest = this.periods()[0];
+    return !!latest && this.periodFilter() < latest;
+  });
+
+  /** Facturas pertenecientes exclusivamente al mes seleccionado. */
+  protected readonly periodInvoices = computed(() => {
+    const period = this.periodFilter();
+    return this.invoices.value().filter((inv) => inv.period === period);
+  });
+
+  /** Estadisticas calculadas sobre el mes seleccionado (no globales). */
   protected readonly stats = computed(() => {
-    const all = this.invoices.value();
-    const sum = (rows: Invoice[]) => rows.reduce((t, i) => t + Number(i.amount ?? 0), 0);
-    const paid = all.filter((i) => i.status === 'PAID');
-    const pending = all.filter((i) => i.status === 'PENDING');
-    const overdue = all.filter((i) => i.status === 'OVERDUE');
+    const rows = this.periodInvoices();
+    const sum = (items: Invoice[]) => items.reduce((t, i) => t + Number(i.amount ?? 0), 0);
+    const paid = rows.filter((i) => i.status === 'PAID');
+    const pending = rows.filter((i) => i.status === 'PENDING');
+    const overdue = rows.filter((i) => i.status === 'OVERDUE');
     return {
-      total: all.length,
+      total: rows.length,
       paid: paid.length,
       paidAmount: sum(paid),
       pending: pending.length,
@@ -116,26 +151,16 @@ export class BillingComponent {
       overdue: overdue.length,
       overdueAmount: sum(overdue),
       /** Facturas ya timbradas ante la DIAN (tienen CUFE). */
-      stamped: all.filter((i) => !!i.cufe).length,
+      stamped: rows.filter((i) => !!i.cufe).length,
     };
-  });
-
-  protected readonly periods = computed(() => {
-    const unique = new Set(this.invoices.value().map((i) => i.period));
-    return [...unique].sort().reverse();
   });
 
   protected readonly filtered = computed(() => {
     const term = normalize(this.search());
     const status = this.statusFilter();
-    const period = this.periodFilter();
-    return this.invoices
-      .value()
+    return this.periodInvoices()
       .filter((inv) => {
         if (status !== 'ALL' && inv.status !== status) {
-          return false;
-        }
-        if (period !== 'ALL' && inv.period !== period) {
           return false;
         }
         if (!term) {
@@ -147,6 +172,19 @@ export class BillingComponent {
       })
       .sort((a, b) => (a.issuedAt < b.issuedAt ? 1 : -1));
   });
+
+  protected stepPeriod(deltaMonths: number): void {
+    const next = shiftPeriod(this.periodFilter(), deltaMonths);
+    const latest = this.periods()[0] ?? this.currentPeriodValue;
+    if (deltaMonths > 0 && next > latest) {
+      return;
+    }
+    this.periodFilter.set(next);
+  }
+
+  protected goToCurrentPeriod(): void {
+    this.periodFilter.set(this.currentPeriodValue);
+  }
 
   protected readonly pager = paginate(this.filtered, 10);
 
@@ -319,7 +357,6 @@ export class BillingComponent {
   protected readonly copCompact = copCompact;
   protected readonly periodLabel = periodLabel;
   protected readonly statusLabel = invoiceStatusLabel;
-  protected readonly currentPeriodValue = currentPeriod();
 }
 
 /** Vencimiento por defecto: 15 dias, el plazo habitual del sector. */

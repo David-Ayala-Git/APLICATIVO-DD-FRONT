@@ -15,7 +15,18 @@ import { PageHeadComponent } from '../../shared/components/page-head.component';
 import { StatCardComponent } from '../../shared/components/stat-card.component';
 import { TablePagerComponent } from '../../shared/components/table-pager.component';
 import { RippleDirective } from '../../shared/directives/ripple.directive';
-import { cop, copCompact, initials, normalize, percent } from '../../shared/format';
+import {
+  buildPeriodOptions,
+  cop,
+  copCompact,
+  currentPeriod,
+  initials,
+  normalize,
+  percent,
+  periodLabel,
+  shiftPeriod,
+  toPeriod,
+} from '../../shared/format';
 import { invoiceStatusLabel, paymentMethodLabel, paymentStatusLabel } from '../../shared/labels';
 import { paginate } from '../../shared/pagination';
 
@@ -109,9 +120,13 @@ export class PaymentsComponent {
     { value: 'FAILED', text: 'Rechazado' },
   ];
 
+  protected readonly currentPeriodValue = currentPeriod();
+
   protected readonly tableSearch = signal('');
   protected readonly statusFilter = signal<StatusFilter>('ALL');
   protected readonly methodFilter = signal<MethodFilter>('ALL');
+  /** Por defecto muestra solo los pagos del mes actual (p. ej. 2026-12); el usuario puede consultar otros meses. */
+  protected readonly periodFilter = signal<string>(this.currentPeriodValue);
 
   protected readonly registering = signal(false);
   protected readonly editing = signal<Payment | null>(null);
@@ -135,21 +150,54 @@ export class PaymentsComponent {
 
   protected readonly methodValue = signal<PaymentMethod>('MANUAL');
 
+  /** Mes al que corresponde el pago: fecha de pago (paidAt) o, si aun no tiene fecha, el periodo de su factura. */
+  protected paymentPeriod(payment: Payment): string | null {
+    return (
+      toPeriod(payment.paidAt) ??
+      this.invoices.value().find((i) => i.id === payment.invoiceId)?.period ??
+      null
+    );
+  }
+
+  protected readonly periods = computed(() =>
+    buildPeriodOptions(
+      [...this.payments.value().map((p) => this.paymentPeriod(p)), this.periodFilter()],
+      this.currentPeriodValue,
+      6,
+    ),
+  );
+
+  protected readonly selectedPeriodLabel = computed(() => periodLabel(this.periodFilter()));
+  protected readonly isViewingCurrentMonth = computed(
+    () => this.periodFilter() === this.currentPeriodValue,
+  );
+  protected readonly canStepNext = computed(() => {
+    const latest = this.periods()[0];
+    return !!latest && this.periodFilter() < latest;
+  });
+
+  /** Pagos correspondientes exclusivamente al mes seleccionado. */
+  protected readonly periodPayments = computed(() => {
+    const period = this.periodFilter();
+    return this.payments.value().filter((p) => this.paymentPeriod(p) === period);
+  });
+
+  /** Estadisticas del mes seleccionado (no globales). */
   protected readonly stats = computed(() => {
-    const all = this.payments.value();
-    const confirmed = all.filter((p) => p.status === 'CONFIRMED');
+    const rows = this.periodPayments();
+    const confirmed = rows.filter((p) => p.status === 'CONFIRMED');
     return {
-      total: all.length,
+      total: rows.length,
       confirmed: confirmed.length,
       confirmedAmount: confirmed.reduce((t, p) => t + Number(p.amount ?? 0), 0),
-      pending: all.filter((p) => p.status === 'PENDING').length,
-      failed: all.filter((p) => p.status === 'FAILED').length,
+      pending: rows.filter((p) => p.status === 'PENDING').length,
+      failed: rows.filter((p) => p.status === 'FAILED').length,
     };
   });
 
-  /** Reparto del recaudo confirmado por medio de pago. */
+  /** Reparto del recaudo confirmado por medio de pago en el mes seleccionado. */
   protected readonly byMethod = computed(() => {
-    const confirmed = this.payments.value().filter((p) => p.status === 'CONFIRMED');
+    const confirmed = this.periodPayments().filter((p) => p.status === 'CONFIRMED');
     const total = confirmed.reduce((t, p) => t + Number(p.amount ?? 0), 0);
     return METHODS.map((method) => {
       const rows = confirmed.filter((p) => p.method === method);
@@ -168,7 +216,7 @@ export class PaymentsComponent {
     const term = normalize(this.tableSearch());
     const status = this.statusFilter();
     const method = this.methodFilter();
-    return [...this.payments.value()]
+    return [...this.periodPayments()]
       .filter((p) => {
         if (status !== 'ALL' && p.status !== status) {
           return false;
@@ -185,6 +233,19 @@ export class PaymentsComponent {
       })
       .sort((a, b) => ((a.paidAt ?? '') < (b.paidAt ?? '') ? 1 : -1));
   });
+
+  protected stepPeriod(deltaMonths: number): void {
+    const next = shiftPeriod(this.periodFilter(), deltaMonths);
+    const latest = this.periods()[0] ?? this.currentPeriodValue;
+    if (deltaMonths > 0 && next > latest) {
+      return;
+    }
+    this.periodFilter.set(next);
+  }
+
+  protected goToCurrentPeriod(): void {
+    this.periodFilter.set(this.currentPeriodValue);
+  }
 
   protected readonly pager = paginate(this.recent, 10);
 
@@ -416,6 +477,7 @@ export class PaymentsComponent {
   protected readonly cop = cop;
   protected readonly copCompact = copCompact;
   protected readonly percent = percent;
+  protected readonly periodLabel = periodLabel;
   protected readonly initials = initials;
   protected readonly methodLabel = paymentMethodLabel;
   protected readonly statusLabel = paymentStatusLabel;

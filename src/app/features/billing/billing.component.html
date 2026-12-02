@@ -24,6 +24,69 @@
     }
   </app-page-head>
 
+  <div class="period-bar">
+    <div class="period-bar-info">
+      <div class="period-bar-icon">
+        <i class="fas fa-calendar-days"></i>
+      </div>
+      <div>
+        <div class="cell-sub">Periodo mostrado</div>
+        <div class="period-bar-title">{{ selectedPeriodLabel() }}</div>
+      </div>
+      @if (isViewingCurrentMonth()) {
+        <span class="badge badge-violet">Mes actual</span>
+      } @else {
+        <span class="badge badge-warning">Historico</span>
+      }
+    </div>
+
+    <div class="period-bar-controls">
+      <button
+        type="button"
+        class="btn btn-outline btn-sm"
+        title="Mes anterior"
+        aria-label="Mes anterior"
+        (click)="stepPeriod(-1)"
+      >
+        <i class="fas fa-chevron-left"></i>
+      </button>
+
+      <select
+        class="form-control period-bar-select"
+        [value]="periodFilter()"
+        (change)="periodFilter.set($any($event.target).value)"
+        aria-label="Seleccionar mes de facturacion"
+      >
+        @for (period of periods(); track period) {
+          <option [value]="period">
+            {{ periodLabel(period) }}{{ period === currentPeriodValue ? ' (Actual)' : '' }}
+          </option>
+        }
+      </select>
+
+      <button
+        type="button"
+        class="btn btn-outline btn-sm"
+        title="Mes siguiente"
+        aria-label="Mes siguiente"
+        [disabled]="!canStepNext()"
+        (click)="stepPeriod(1)"
+      >
+        <i class="fas fa-chevron-right"></i>
+      </button>
+
+      @if (!isViewingCurrentMonth()) {
+        <button
+          type="button"
+          class="btn btn-outline btn-sm"
+          (click)="goToCurrentPeriod()"
+        >
+          <i class="fas fa-calendar-check"></i> Mes actual
+        </button>
+      }
+    </div>
+  </div>
+
   <div class="stats-grid">
     <app-stat-card
       label="Facturas emitidas"
@@ -70,19 +133,6 @@
       </div>
 
       <div class="row-wrap">
-        <select
-          class="form-control"
-          style="width: auto; padding: 0.4rem 2.5rem 0.4rem 0.7rem; font-size: 0.8rem"
-          [value]="periodFilter()"
-          (change)="periodFilter.set($any($event.target).value)"
-          aria-label="Filtrar por periodo"
-        >
-          <option value="ALL">Todos los periodos</option>
-          @for (period of periods(); track period) {
-            <option [value]="period">{{ periodLabel(period) }}</option>
-          }
-        </select>
-
         @for (opt of statusOptions; track opt.value) {
           <button
             type="button"
@@ -103,8 +153,14 @@
       [error]="invoices.error()"
       [empty]="filtered().length === 0"
       emptyIcon="fas fa-file-invoice-dollar"
-      emptyTitle="Sin facturas que coincidan"
-      emptyText="Genera el periodo o crea una factura manual."
+      [emptyTitle]="'Sin facturas en ' + selectedPeriodLabel()"
+      [emptyText]="
+        periodInvoices().length === 0
+          ? isViewingCurrentMonth()
+            ? 'Aun no se ha facturado ' + selectedPeriodLabel() + '. Usa Generar periodo, crea una factura manual o selecciona un mes anterior.'
+            : 'No hay facturas registradas en ' + selectedPeriodLabel() + '. Selecciona otro mes para consultar el historial.'
+          : 'Ninguna factura de ' + selectedPeriodLabel() + ' coincide con el filtro actual.'
+      "
       (retry)="invoices.reload()"
     />
 

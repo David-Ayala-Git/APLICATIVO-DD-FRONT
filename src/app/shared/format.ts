@@ -73,6 +73,47 @@ export function lastPeriods(count: number): string[] {
   return out;
 }
 
+/** Desplaza un periodo YYYY-MM en deltaMonths meses (p. ej. -1 para el mes anterior). */
+export function shiftPeriod(period: string, deltaMonths: number): string {
+  if (!/^\d{4}-\d{2}$/.test(period)) {
+    return currentPeriod();
+  }
+  const [year, month] = period.split('-').map(Number);
+  const d = new Date(year, month - 1 + deltaMonths, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+/** Convierte una fecha ISO al periodo local YYYY-MM, o null si no es valida. */
+export function toPeriod(isoDate: string | null | undefined): string | null {
+  if (!isoDate) {
+    return null;
+  }
+  const d = new Date(isoDate);
+  if (Number.isNaN(d.getTime())) {
+    return null;
+  }
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+}
+
+/** Construye la lista ordenada (mas reciente primero) de meses consultables. */
+export function buildPeriodOptions(
+  existingPeriods: Iterable<string | null | undefined>,
+  anchor = currentPeriod(),
+  recentMonths = 6,
+): string[] {
+  const set = new Set<string>();
+  set.add(anchor);
+  for (let i = 1; i < recentMonths; i++) {
+    set.add(shiftPeriod(anchor, -i));
+  }
+  for (const p of existingPeriods) {
+    if (p && /^\d{4}-\d{2}$/.test(p)) {
+      set.add(p);
+    }
+  }
+  return [...set].sort().reverse();
+}
+
 /** Etiqueta corta de mes para los ejes del grafico: "dic". */
 export function monthShort(period: string): string {
   const names = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
