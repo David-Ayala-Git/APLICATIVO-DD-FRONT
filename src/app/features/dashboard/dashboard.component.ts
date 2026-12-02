@@ -1,9 +1,11 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { catchError, of } from 'rxjs';
 
 import { BillingApi, CrmApi, NetworkApi, ReportsApi, SupportApi } from '../../core/api';
+import { baseRoleDisplayName, canAccessPage } from '../../core/auth/access';
+import { AuthService } from '../../core/auth/auth.service';
 import {
   Client,
   ExecutiveReport,
@@ -14,6 +16,7 @@ import {
   Ticket,
 } from '../../core/models';
 import { collection } from '../../core/state/collection';
+import { TenantService } from '../../core/state/tenant.service';
 import { BarChartComponent, BarDatum } from '../../shared/components/bar-chart.component';
 import { StatCardComponent } from '../../shared/components/stat-card.component';
 import { StatusBadgeComponent } from '../../shared/components/status-badge.component';
@@ -24,9 +27,9 @@ import { priorityLabel, technologyLabel, ticketStatusLabel } from '../../shared/
 import { paginate } from '../../shared/pagination';
 
 /**
- * Tablero gerencial. Cruza CRM, facturacion, red y soporte en una sola vista;
- * cada consulta falla en silencio para que un modulo apagado (403 del gateway)
- * no tumbe el resto del tablero.
+ * Tablero gerencial adaptativo por rol y permisos: muestra y consulta
+ * unicamente los bloques (CRM, cartera/facturacion, planes, red, soporte y
+ * reportes) autorizados para la sesion actual.
  */
 @Component({
   selector: 'app-dashboard',
@@ -42,43 +45,145 @@ import { paginate } from '../../shared/pagination';
   templateUrl: './dashboard.component.html',
 })
 export class DashboardComponent {
+  private readonly auth = inject(AuthService);
+  private readonly tenantService = inject(TenantService);
   private readonly crm = inject(CrmApi);
   private readonly billing = inject(BillingApi);
   private readonly network = inject(NetworkApi);
   private readonly support = inject(SupportApi);
   private readonly reports = inject(ReportsApi);
 
+  // ---------- Permisos visibles por seccion segun rol y permisos del usuario ----------
+
+  private canSee(page: string): boolean {
+    return (
+      canAccessPage(page, this.auth.role(), this.tenantService.tenant()) &&
+      this.tenantService.hasPage(page)
+    );
+  }
+
+  protected readonly showCrm = computed(() => this.canSee('crm'));
+  protected readonly showPlans = computed(() => this.canSee('plans'));
+  protected readonly showBilling = computed(() => this.canSee('billing'));
+  protected readonly showPayments = computed(() => this.canSee('payments'));
+  protected readonly showFinance = computed(() => this.showBilling() || this.showPayments());
+  protected readonly showMikrotik = computed(() => this.canSee('mikrotik'));
+  protected readonly showGpon = computed(() => this.canSee('gpon'));
+  protected readonly showNetwork = computed(() => this.showMikrotik() || this.showGpon());
+  protected readonly showTickets = computed(() => this.canSee('tickets'));
+  protected readonly showReports = computed(() => this.canSee('reports'));
+
+  protected readonly hasAnyWidget = computed(
+    () =>
+      this.showCrm() ||
+      this.showFinance() ||
+      this.showNetwork() ||
+      this.showPlans() ||
+      this.showTickets() ||
+      this.showReports(),
+  );
+
+  protected readonly roleTitle = computed(() => {
+    const role = this.auth.role();
+    return role ? baseRoleDisplayName(role) : 'Usuario';
+  });
+
+  protected readonly visibleDomainsLabel = computed(() => {
+    const parts: string[] = [];
+    if (this.showCrm()) parts.push('CRM');
+    if (this.showFinance()) parts.push('facturacion y cartera');
+    if (this.showPlans()) parts.push('planes');
+    if (this.showNetwork()) parts.push('red');
+    if (this.showTickets()) parts.push('soporte');
+    if (this.showReports()) parts.push('reportes');
+    if (parts.length === 0) {
+      return 'Sin modulos operativos habilitados para tu rol';
+    }
+    return `Datos en vivo de ${parts.join(', ')}`;
+  });
+
   protected readonly clients = collection(
-    () => this.crm.clients().pipe(catchError(() => of([] as Client[]))),
+    () =>
+      this.showCrm() || this.showPlans() || this.showTickets()
+        ? this.crm.clients().pipe(catchError(() => of([] as Client[])))
+        : of([] as Client[]),
     [] as Client[],
   );
   protected readonly plans = collection(
-    () => this.crm.plans().pipe(catchError(() => of([] as Plan[]))),
+    () =>
+      this.showPlans()
+        ? this.crm.plans().pipe(catchError(() => of([] as Plan[])))
+        : of([] as Plan[]),
     [] as Plan[],
   );
   protected readonly invoices = collection(
-    () => this.billing.invoices().pipe(catchError(() => of([] as Invoice[]))),
+    () =>
+      this.showFinance()
+        ? this.billing.invoices().pipe(catchError(() => of([] as Invoice[])))
+        : of([] as Invoice[]),
     [] as Invoice[],
   );
   protected readonly routers = collection(
-    () => this.network.routers().pipe(catchError(() => of([] as MikrotikRouter[]))),
+    () =>
+      this.showMikrotik()
+        ? this.network.routers().pipe(catchError(() => of([] as MikrotikRouter[])))
+        : of([] as MikrotikRouter[]),
     [] as MikrotikRouter[],
   );
   protected readonly onus = collection(
-    () => this.network.onus().pipe(catchError(() => of([] as Onu[]))),
+    () =>
+      this.showGpon()
+        ? this.network.onus().pipe(catchError(() => of([] as Onu[])))
+        : of([] as Onu[]),
     [] as Onu[],
   );
   protected readonly tickets = collection(
-    () => this.support.tickets().pipe(catchError(() => of([] as Ticket[]))),
+    () =>
+      this.showTickets()
+        ? this.support.tickets().pipe(catchError(() => of([] as Ticket[])))
+        : of([] as Ticket[]),
     [] as Ticket[],
   );
   protected readonly report = collection(
-    () => this.reports.current().pipe(catchError(() => of(null))),
+    () =>
+      this.showReports()
+        ? this.reports.current().pipe(catchError(() => of(null)))
+        : of(null),
     null as ExecutiveReport | null,
   );
 
+  private lastAccessKey = '';
+
+  constructor() {
+    // Cuando termina de cargar el tenant o los roles personalizados, sincroniza solo los datos permitidos.
+    effect(() => {
+      const key = [
+        this.showCrm(),
+        this.showPlans(),
+        this.showFinance(),
+        this.showMikrotik(),
+        this.showGpon(),
+        this.showTickets(),
+        this.showReports(),
+      ].join('|');
+      if (key === this.lastAccessKey) {
+        return;
+      }
+      const firstRun = this.lastAccessKey === '';
+      this.lastAccessKey = key;
+      if (!firstRun) {
+        this.reloadAll();
+      }
+    });
+  }
+
   protected readonly loading = computed(
-    () => this.clients.loading() || this.invoices.loading() || this.report.loading(),
+    () =>
+      (this.showCrm() && this.clients.loading()) ||
+      (this.showFinance() && this.invoices.loading()) ||
+      (this.showNetwork() && (this.routers.loading() || this.onus.loading())) ||
+      (this.showTickets() && this.tickets.loading()) ||
+      (this.showReports() && this.report.loading()),
   );
 
   // ---------- Metricas de cabecera ----------
@@ -109,6 +214,24 @@ export class DashboardComponent {
       count: rows.length,
       amount: rows.reduce((sum, i) => sum + Number(i.amount ?? 0), 0),
     };
+  });
+
+  protected readonly pendingInvoices = computed(() => {
+    const rows = this.invoices.value().filter((i) => i.status === 'PENDING');
+    return {
+      count: rows.length,
+      amount: rows.reduce((sum, i) => sum + Number(i.amount ?? 0), 0),
+    };
+  });
+
+  protected readonly collectionRate = computed(() => {
+    const period = lastPeriods(1)[0];
+    const current = this.invoices.value().filter((i) => i.period === period && i.status !== 'CANCELLED');
+    const billed = current.reduce((sum, i) => sum + Number(i.amount ?? 0), 0);
+    const paid = current
+      .filter((i) => i.status === 'PAID')
+      .reduce((sum, i) => sum + Number(i.amount ?? 0), 0);
+    return billed > 0 ? (paid / billed) * 100 : 0;
   });
 
   // ---------- Grafico de recaudo ----------
