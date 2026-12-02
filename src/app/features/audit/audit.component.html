@@ -1,8 +1,18 @@
 <div class="page">
   <app-page-head
     title="Auditoria y trazabilidad"
-    subtitle="Historial de acciones realizadas por cada usuario en clientes, dispositivos, pagos, facturacion y configuracion"
+    subtitle="Seguimiento completo de acciones por usuario en clientes, dispositivos, pagos, facturacion y configuracion"
   >
+    <button
+      appRipple
+      type="button"
+      class="btn btn-outline btn-sm"
+      (click)="showInsights.set(!showInsights())"
+      [title]="showInsights() ? 'Ocultar resumen analitico' : 'Mostrar resumen analitico'"
+    >
+      <i class="fas" [class.fa-chart-bar]="!showInsights()" [class.fa-eye-slash]="showInsights()"></i>
+      {{ showInsights() ? 'Ocultar resumen' : 'Ver resumen' }}
+    </button>
     <button
       appRipple
       type="button"
@@ -29,114 +39,274 @@
       [value]="stats().total"
       icon="fas fa-shield-halved"
       tone="violet"
-      [note]="'Limite consulta: ' + limitFilter()"
+      [note]="'Limite de consulta: ' + limitFilter()"
     />
     <app-stat-card
       label="Acciones hoy"
       [value]="stats().today"
       icon="fas fa-clock-rotate-left"
       tone="cyan"
+      [note]="stats().today > 0 ? 'Actividad registrada hoy' : 'Sin actividad hoy'"
+      [trend]="stats().today > 0 ? 'up' : 'flat'"
     />
     <app-stat-card
       label="Usuarios con actividad"
       [value]="stats().activeUsers"
       icon="fas fa-user-check"
       tone="green"
+      [note]="users.value().length > 0 ? 'De ' + users.value().length + ' usuario(s) registrados' : ''"
     />
     <app-stat-card
       label="Modulo mas activo"
       [value]="stats().topModule"
       icon="fas fa-layer-group"
       tone="orange"
-      [note]="stats().topModuleCount > 0 ? stats().topModuleCount + ' evento(s)' : ''"
+      [note]="stats().topModuleCount > 0 ? stats().topModuleCount + ' evento(s)' : 'Sin registros'"
     />
   </div>
 
-  <div class="alert alert-info" style="margin-bottom: 1rem">
-    <i class="fas fa-lock"></i>
-    <span>
-      Vista exclusiva para <b>{{ isSuperAdmin() ? 'Super Admin y Administradores' : 'Administrador del ISP' }}</b>.
-      Cada operacion queda asociada automaticamente al usuario autenticado y las credenciales se ocultan antes de guardarse.
-    </span>
+  <div class="audit-banner">
+    <div class="audit-banner-left">
+      <div class="audit-banner-icon">
+        <i class="fas fa-shield-halved"></i>
+      </div>
+      <div>
+        <div>
+          Acceso restringido a
+          <b>{{ isSuperAdmin() ? 'Super Admin y Administradores' : 'Administrador del ISP' }}</b>.
+        </div>
+        <div class="cell-sub">
+          Cada operacion queda firmada con el usuario autenticado y las credenciales sensibles se enmascaran automaticamente.
+        </div>
+      </div>
+    </div>
+    <div class="audit-banner-meta">
+      <span class="audit-chip tone-violet">
+        <i class="fas fa-lock"></i> Solo lectura
+      </span>
+      @if (hasActiveFilters()) {
+        <span class="audit-chip tone-info">
+          <i class="fas fa-filter"></i> Filtros activos
+        </span>
+      }
+    </div>
   </div>
 
-  <div class="card">
-    <div class="card-header" style="flex-wrap: wrap; gap: 0.65rem">
-      <div class="topbar-search" style="min-width: 240px; flex: 1 1 240px">
-        <i class="fas fa-search"></i>
-        <input
-          placeholder="Buscar por usuario, accion, referencia, cliente o detalle…"
-          [value]="search()"
-          (input)="search.set($any($event.target).value)"
-          aria-label="Buscar en auditoria"
-        />
+  @if (showInsights() && !logs.loading() && !logs.error() && filtered().length > 0) {
+    <div class="grid-2 audit-insights">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h3>Actividad por modulo</h3>
+            <div class="sub">Haz clic en un modulo para filtrar los eventos</div>
+          </div>
+          <span class="badge badge-violet">{{ moduleBreakdown().length }} modulo(s)</span>
+        </div>
+        <div class="card-body">
+          @for (row of moduleBreakdown(); track row.key) {
+            <button
+              type="button"
+              class="audit-mod-row"
+              [class.active]="moduleFilter() === row.key"
+              (click)="selectModule(row.key)"
+            >
+              <div class="audit-mod-row-head">
+                <span class="audit-mod-row-title">
+                  <i class="{{ row.icon }}"></i>
+                  {{ row.label }}
+                </span>
+                <span class="audit-mod-row-count">
+                  <b>{{ row.count }}</b> · {{ row.share }}%
+                </span>
+              </div>
+              <div class="progress">
+                <span [style.width.%]="row.share"></span>
+              </div>
+            </button>
+          }
+        </div>
       </div>
 
-      <div class="row-wrap" style="gap: 0.5rem">
-        <select
-          class="form-control"
-          style="width: auto; padding: 0.4rem 2.2rem 0.4rem 0.7rem; font-size: 0.8rem"
-          [value]="moduleFilter()"
-          (change)="moduleFilter.set($any($event.target).value); applyFilters()"
-          aria-label="Filtrar por modulo"
-        >
-          <option value="ALL">Todos los modulos</option>
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h3>Usuarios con mas actividad</h3>
+            <div class="sub">Haz clic en un usuario para ver solo sus acciones</div>
+          </div>
+          <span class="badge badge-info">Top {{ topActors().length }}</span>
+        </div>
+        <div class="card-body">
+          <div class="audit-actor-list">
+            @for (actor of topActors(); track actor.key) {
+              <button
+                type="button"
+                class="audit-actor-row"
+                [class.active]="actor.userId && userFilter() === actor.userId"
+                [disabled]="!actor.userId"
+                (click)="selectActor(actor.userId)"
+              >
+                <div class="audit-actor-info">
+                  <span class="avatar-sm">{{ initials(actor.name) }}</span>
+                  <div style="min-width: 0">
+                    <div class="audit-actor-name">{{ actor.name }}</div>
+                    <div class="cell-sub" style="display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap">
+                      @if (actor.email) {
+                        <span>{{ actor.email }}</span>
+                      }
+                      @if (actor.role) {
+                        <span class="audit-role-tag">{{ roleLabel(actor.role).text }}</span>
+                      }
+                    </div>
+                  </div>
+                </div>
+                <span class="audit-actor-count">{{ actor.count }} acc.</span>
+              </button>
+            }
+          </div>
+        </div>
+      </div>
+    </div>
+  }
+
+  <div class="card">
+    <div class="audit-toolbar">
+      <div class="audit-toolbar-top">
+        <div class="audit-mod-pills">
+          <button
+            type="button"
+            class="audit-pill"
+            [class.active]="moduleFilter() === 'ALL'"
+            (click)="moduleFilter.set('ALL'); applyFilters()"
+          >
+            <i class="fas fa-layer-group"></i>
+            Todos
+            <span class="audit-pill-count">{{ logs.value().length }}</span>
+          </button>
           @for (m of moduleOptions; track m.value) {
-            <option [value]="m.value">{{ m.label }}</option>
+            <button
+              type="button"
+              class="audit-pill"
+              [class.active]="moduleFilter() === m.value"
+              (click)="selectModule(m.value)"
+            >
+              <i class="{{ m.icon }}"></i>
+              {{ m.shortLabel }}
+              @if (moduleCounts()[m.value]) {
+                <span class="audit-pill-count">{{ moduleCounts()[m.value] }}</span>
+              }
+            </button>
           }
-        </select>
+        </div>
+
+        <div class="audit-segment" role="group" aria-label="Modo de visualizacion">
+          <button
+            type="button"
+            [class.active]="viewMode() === 'table'"
+            (click)="viewMode.set('table')"
+          >
+            <i class="fas fa-table-list"></i> Tabla
+          </button>
+          <button
+            type="button"
+            [class.active]="viewMode() === 'timeline'"
+            (click)="viewMode.set('timeline')"
+          >
+            <i class="fas fa-timeline"></i> Linea de tiempo
+          </button>
+        </div>
+      </div>
+
+      <div class="audit-filters-row">
+        <div class="audit-search-wrap">
+          <div class="topbar-search">
+            <i class="fas fa-search"></i>
+            <input
+              placeholder="Buscar usuario, accion, referencia, cliente o detalle…"
+              [value]="search()"
+              (input)="search.set($any($event.target).value)"
+              aria-label="Buscar en auditoria"
+            />
+          </div>
+          @if (search()) {
+            <button
+              type="button"
+              class="audit-search-clear"
+              aria-label="Limpiar busqueda"
+              (click)="search.set('')"
+            >
+              <i class="fas fa-times"></i>
+            </button>
+          }
+        </div>
+
+        <div class="audit-segment" role="group" aria-label="Rango de tiempo">
+          <button
+            type="button"
+            [class.active]="datePreset() === 'today'"
+            (click)="applyDatePreset('today')"
+          >
+            Hoy
+          </button>
+          <button
+            type="button"
+            [class.active]="datePreset() === '7d'"
+            (click)="applyDatePreset('7d')"
+          >
+            7 dias
+          </button>
+          <button
+            type="button"
+            [class.active]="datePreset() === '30d'"
+            (click)="applyDatePreset('30d')"
+          >
+            30 dias
+          </button>
+          <button
+            type="button"
+            [class.active]="datePreset() === 'all'"
+            (click)="applyDatePreset('all')"
+          >
+            Todo
+          </button>
+          <button
+            type="button"
+            [class.active]="datePreset() === 'custom'"
+            (click)="datePreset.set(datePreset() === 'custom' ? 'all' : 'custom')"
+            title="Elegir rango de fechas personalizado"
+          >
+            <i class="fas fa-calendar-days"></i>
+          </button>
+        </div>
 
         <select
-          class="form-control"
-          style="width: auto; padding: 0.4rem 2.2rem 0.4rem 0.7rem; font-size: 0.8rem"
+          class="form-control audit-select"
           [value]="userFilter()"
           (change)="userFilter.set($any($event.target).value); applyFilters()"
           aria-label="Filtrar por usuario"
         >
           <option value="ALL">Todos los usuarios</option>
           @for (u of users.value(); track u.id) {
-            <option [value]="u.id">{{ u.fullName }} ({{ u.email }})</option>
+            <option [value]="u.id">{{ u.fullName }}</option>
           }
         </select>
 
         @if (isSuperAdmin() && tenants.value().length > 0) {
           <select
-            class="form-control"
-            style="width: auto; padding: 0.4rem 2.2rem 0.4rem 0.7rem; font-size: 0.8rem"
+            class="form-control audit-select"
             [value]="tenantFilter()"
             (change)="tenantFilter.set($any($event.target).value); applyFilters()"
             aria-label="Filtrar por proveedor"
           >
             <option value="ALL">Todos los proveedores</option>
             @for (t of tenants.value(); track t.id) {
-              <option [value]="t.slug">{{ t.name }} ({{ t.slug }})</option>
+              <option [value]="t.slug">{{ t.name }}</option>
             }
           </select>
         }
 
-        <input
-          type="date"
-          class="form-control"
-          style="width: auto; padding: 0.36rem 0.65rem; font-size: 0.8rem"
-          [value]="fromDate()"
-          (change)="fromDate.set($any($event.target).value); applyFilters()"
-          aria-label="Desde fecha"
-          title="Desde fecha"
-        />
-
-        <input
-          type="date"
-          class="form-control"
-          style="width: auto; padding: 0.36rem 0.65rem; font-size: 0.8rem"
-          [value]="toDate()"
-          (change)="toDate.set($any($event.target).value); applyFilters()"
-          aria-label="Hasta fecha"
-          title="Hasta fecha"
-        />
-
         <select
-          class="form-control"
-          style="width: auto; padding: 0.4rem 2.1rem 0.4rem 0.7rem; font-size: 0.8rem"
+          class="form-control audit-select"
+          style="min-width: 120px"
           [value]="limitFilter()"
           (change)="limitFilter.set(+$any($event.target).value); applyFilters()"
           aria-label="Limite de registros"
@@ -146,15 +316,42 @@
           <option [value]="500">Ultimos 500</option>
         </select>
 
-        <button
-          type="button"
-          class="btn btn-outline btn-sm"
-          (click)="resetFilters()"
-          title="Limpiar filtros"
-        >
-          <i class="fas fa-filter-circle-xmark"></i> Limpiar
-        </button>
+        @if (hasActiveFilters()) {
+          <button
+            type="button"
+            class="btn btn-outline btn-sm"
+            (click)="resetFilters()"
+            title="Restablecer todos los filtros"
+          >
+            <i class="fas fa-filter-circle-xmark"></i> Limpiar
+          </button>
+        }
       </div>
+
+      @if (datePreset() === 'custom') {
+        <div class="audit-custom-dates">
+          <label>
+            <span>Desde:</span>
+            <input
+              type="date"
+              class="form-control"
+              [value]="fromDate()"
+              (change)="fromDate.set($any($event.target).value); applyFilters()"
+              aria-label="Desde fecha"
+            />
+          </label>
+          <label>
+            <span>Hasta:</span>
+            <input
+              type="date"
+              class="form-control"
+              [value]="toDate()"
+              (change)="toDate.set($any($event.target).value); applyFilters()"
+              aria-label="Hasta fecha"
+            />
+          </label>
+        </div>
+      }
     </div>
 
     <app-async-state
@@ -169,108 +366,191 @@
     />
 
     @if (!logs.loading() && !logs.error() && filtered().length > 0) {
-      <div class="table-wrap">
-        <table>
-          <thead>
-            <tr>
-              <th>Fecha y hora</th>
-              <th>Usuario</th>
-              <th>Modulo</th>
-              <th>Accion</th>
-              @if (isSuperAdmin()) {
-                <th>Proveedor</th>
-              }
-              <th>Resumen</th>
-              <th style="text-align: right">Detalle</th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (entry of pager.items(); track entry.id) {
-              @let mod = auditModuleMeta(entry.module);
-              @let act = auditActionLabel(entry.action);
-              @let preview = previewFields(entry.detail);
+      @if (viewMode() === 'table') {
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
               <tr>
-                <td style="white-space: nowrap">
-                  <div class="cell-main">{{ entry.createdAt | date: 'dd/MM/yyyy' }}</div>
-                  <div class="cell-sub mono">{{ entry.createdAt | date: 'HH:mm:ss' }}</div>
-                </td>
+                <th>Cuando</th>
+                <th>Usuario</th>
+                <th>Proceso y accion</th>
+                @if (isSuperAdmin()) {
+                  <th>Proveedor</th>
+                }
+                <th>Datos registrados</th>
+                <th style="text-align: right">Detalle</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (entry of pager.items(); track entry.id) {
+                @let mod = auditModuleMeta(entry.module);
+                @let act = auditActionLabel(entry.action);
+                @let preview = previewAuditFields(entry.detail, 3);
+                <tr class="audit-row" (click)="openDetail(entry)">
+                  <td>
+                    <div class="audit-time-rel">{{ relativeAuditTime(entry.createdAt) }}</div>
+                    <div class="audit-time-abs cell-mono">
+                      {{ entry.createdAt | date: 'dd/MM/yyyy · HH:mm:ss' }}
+                    </div>
+                  </td>
 
-                <td>
-                  <div class="user-cell">
-                    <div class="avatar">{{ initials(entry.userName) }}</div>
-                    <div>
-                      <div class="cell-main">{{ entry.userName }}</div>
-                      <div class="cell-sub" style="display: flex; align-items: center; gap: 0.35rem; flex-wrap: wrap">
-                        @if (entry.userEmail) {
-                          <span>{{ entry.userEmail }}</span>
-                        }
-                        @if (entry.userRole) {
-                          <app-status-badge [label]="roleLabel(entry.userRole)" />
-                        }
+                  <td>
+                    <div class="audit-user-cell">
+                      <span class="avatar-sm">{{ initials(entry.userName) }}</span>
+                      <div class="audit-user-meta">
+                        <div class="cell-main">{{ entry.userName }}</div>
+                        <div class="audit-user-email">
+                          @if (entry.userEmail) {
+                            <span>{{ entry.userEmail }}</span>
+                          }
+                          @if (entry.userRole) {
+                            <span class="audit-role-tag">{{ roleLabel(entry.userRole).text }}</span>
+                          }
+                        </div>
                       </div>
                     </div>
-                  </div>
-                </td>
+                  </td>
 
-                <td>
-                  <span class="badge {{ mod.badge }}">
-                    <i class="{{ mod.icon }}"></i> {{ mod.label }}
-                  </span>
-                </td>
-
-                <td>
-                  <app-status-badge [label]="act" />
-                  <div class="cell-sub mono" style="margin-top: 0.2rem">{{ entry.action }}</div>
-                </td>
-
-                @if (isSuperAdmin()) {
                   <td>
-                    <div class="cell-main">{{ entry.tenantName || 'Plataforma' }}</div>
-                    @if (entry.tenantId) {
-                      <div class="cell-sub mono">{{ entry.tenantId }}</div>
+                    <div class="audit-process-cell">
+                      <span class="audit-chip {{ badgeTone(act.badge) }}">
+                        <i class="{{ act.icon }}"></i>
+                        {{ act.text }}
+                      </span>
+                      <span class="audit-mod-sub">
+                        <i class="{{ mod.icon }}"></i>
+                        {{ mod.label }} · <span class="cell-mono">{{ entry.action }}</span>
+                      </span>
+                    </div>
+                  </td>
+
+                  @if (isSuperAdmin()) {
+                    <td>
+                      <div class="cell-main">{{ entry.tenantName || 'Plataforma' }}</div>
+                      @if (entry.tenantId) {
+                        <div class="cell-sub cell-mono">{{ entry.tenantId }}</div>
+                      }
+                    </td>
+                  }
+
+                  <td>
+                    @if (preview.length > 0) {
+                      <div class="audit-kv-chips">
+                        @for (f of preview; track $index) {
+                          <span class="audit-kv-chip" [title]="f.label + ': ' + f.value">
+                            <span>{{ f.label }}:</span> {{ f.value }}
+                          </span>
+                        }
+                      </div>
+                    } @else if (entry.detail && entry.detail !== '[]') {
+                      <div
+                        class="cell-sub cell-mono"
+                        style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 280px"
+                      >
+                        {{ entry.detail }}
+                      </div>
+                    } @else {
+                      <span class="cell-sub">Sin parametros adicionales</span>
                     }
                   </td>
-                }
 
-                <td style="max-width: 320px">
-                  @if (preview.length > 0) {
-                    <div style="display: flex; flex-wrap: wrap; gap: 0.3rem">
-                      @for (f of preview; track $index) {
-                        <span
-                          class="badge badge-gray"
-                          style="font-weight: 500; max-width: 100%; overflow: hidden; text-overflow: ellipsis"
-                        >
-                          <b>{{ f.label }}:</b>&nbsp;{{ f.value }}
+                  <td class="actions" (click)="$event.stopPropagation()">
+                    <button
+                      type="button"
+                      class="btn btn-ghost btn-icon"
+                      title="Ver detalle completo"
+                      (click)="openDetail(entry)"
+                    >
+                      <i class="fas fa-eye"></i>
+                    </button>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      } @else {
+        <div class="audit-timeline-wrap">
+          @for (group of timelineGroups(); track group.dayKey) {
+            <div>
+              <div class="audit-day-heading">
+                <span class="audit-day-label">{{ group.label }}</span>
+                <span class="audit-day-line"></span>
+                <span class="cell-sub">{{ group.items.length }} evento(s)</span>
+              </div>
+
+              <div class="audit-day-items">
+                @for (entry of group.items; track entry.id) {
+                  @let mod = auditModuleMeta(entry.module);
+                  @let act = auditActionLabel(entry.action);
+                  @let preview = previewAuditFields(entry.detail, 4);
+                  <div class="audit-tl-item" (click)="openDetail(entry)">
+                    <span class="audit-tl-dot audit-chip {{ badgeTone(act.badge) }}">
+                      <i class="{{ act.icon }}"></i>
+                    </span>
+
+                    <div class="audit-tl-body">
+                      <div class="audit-tl-head">
+                        <span class="audit-chip {{ badgeTone(act.badge) }}">
+                          <i class="{{ act.icon }}"></i>
+                          {{ act.text }}
                         </span>
+                        <span class="audit-mod-sub">
+                          <i class="{{ mod.icon }}"></i>
+                          {{ mod.label }}
+                        </span>
+                        @if (isSuperAdmin()) {
+                          <span class="audit-role-tag">
+                            {{ entry.tenantName || 'Plataforma' }}
+                          </span>
+                        }
+                      </div>
+
+                      <div class="audit-tl-actor">
+                        <span class="avatar-sm" style="width: 24px; height: 24px; font-size: 0.65rem; margin-right: 0">
+                          {{ initials(entry.userName) }}
+                        </span>
+                        <b style="color: var(--text-primary)">{{ entry.userName }}</b>
+                        @if (entry.userEmail) {
+                          <span>· {{ entry.userEmail }}</span>
+                        }
+                        @if (entry.userRole) {
+                          <span class="audit-role-tag">{{ roleLabel(entry.userRole).text }}</span>
+                        }
+                      </div>
+
+                      @if (preview.length > 0) {
+                        <div class="audit-kv-chips" style="max-width: none">
+                          @for (f of preview; track $index) {
+                            <span class="audit-kv-chip">
+                              <span>{{ f.label }}:</span> {{ f.value }}
+                            </span>
+                          }
+                        </div>
                       }
                     </div>
-                  } @else if (entry.detail && entry.detail !== '[]') {
-                    <div
-                      class="cell-sub mono"
-                      style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 300px"
-                    >
-                      {{ entry.detail }}
-                    </div>
-                  } @else {
-                    <span class="cell-sub">Sin parametros adicionales</span>
-                  }
-                </td>
 
-                <td style="text-align: right; white-space: nowrap">
-                  <button
-                    appRipple
-                    type="button"
-                    class="btn btn-outline btn-sm"
-                    (click)="openDetail(entry)"
-                  >
-                    <i class="fas fa-eye"></i> Ver
-                  </button>
-                </td>
-              </tr>
-            }
-          </tbody>
-        </table>
-      </div>
+                    <div class="audit-tl-right">
+                      <div style="text-align: right">
+                        <div class="audit-time-rel">{{ entry.createdAt | date: 'HH:mm:ss' }}</div>
+                        <div class="audit-time-abs">{{ relativeAuditTime(entry.createdAt) }}</div>
+                      </div>
+                      <button
+                        type="button"
+                        class="btn btn-outline btn-sm"
+                        (click)="$event.stopPropagation(); openDetail(entry)"
+                      >
+                        <i class="fas fa-eye"></i> Detalle
+                      </button>
+                    </div>
+                  </div>
+                }
+              </div>
+            </div>
+          }
+        </div>
+      }
+
       <app-table-pager [pager]="pager" />
     }
   </div>
@@ -279,47 +559,55 @@
 @if (selectedEntry(); as entry) {
   @let mod = auditModuleMeta(entry.module);
   @let act = auditActionLabel(entry.action);
-  <app-modal title="Detalle de evento de auditoria" wide (close)="closeDetail()">
-    <div class="grid-2" style="gap: 0.85rem; margin-bottom: 1rem">
-      <div class="card" style="box-shadow: none">
-        <div class="card-body" style="padding: 0.85rem 1rem">
-          <div class="cell-sub" style="margin-bottom: 0.25rem">Usuario responsable</div>
-          <div class="cell-main">{{ entry.userName }}</div>
-          @if (entry.userEmail) {
-            <div class="cell-sub">{{ entry.userEmail }}</div>
-          }
-          <div style="margin-top: 0.4rem; display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap">
-            @if (entry.userRole) {
-              <app-status-badge [label]="roleLabel(entry.userRole)" />
-            }
-            @if (entry.userId) {
-              <span class="cell-sub mono">{{ entry.userId }}</span>
+  <app-modal title="Detalle del evento de auditoria" wide (close)="closeDetail()">
+    <div class="audit-modal-hero">
+      <div class="audit-modal-box">
+        <div class="audit-modal-kicker">Usuario responsable</div>
+        <div class="audit-user-cell">
+          <span class="avatar-sm">{{ initials(entry.userName) }}</span>
+          <div class="audit-user-meta">
+            <div class="cell-main">{{ entry.userName }}</div>
+            @if (entry.userEmail) {
+              <div class="cell-sub">{{ entry.userEmail }}</div>
             }
           </div>
         </div>
+        <div style="margin-top: 0.6rem; display: flex; gap: 0.45rem; align-items: center; flex-wrap: wrap">
+          @if (entry.userRole) {
+            <app-status-badge [label]="roleLabel(entry.userRole)" />
+          }
+          @if (entry.userId) {
+            <span class="cell-sub cell-mono">{{ entry.userId }}</span>
+          }
+        </div>
       </div>
 
-      <div class="card" style="box-shadow: none">
-        <div class="card-body" style="padding: 0.85rem 1rem">
-          <div class="cell-sub" style="margin-bottom: 0.25rem">Evento y momento</div>
-          <div style="display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; margin-bottom: 0.35rem">
-            <span class="badge {{ mod.badge }}"><i class="{{ mod.icon }}"></i> {{ mod.label }}</span>
-            <app-status-badge [label]="act" />
-          </div>
-          <div class="cell-sub mono">{{ entry.action }}</div>
-          <div class="cell-sub" style="margin-top: 0.3rem">
-            {{ entry.createdAt | date: 'dd/MM/yyyy HH:mm:ss' }} · Proveedor:
-            <b>{{ entry.tenantName || entry.tenantId || 'Plataforma' }}</b>
-          </div>
+      <div class="audit-modal-box">
+        <div class="audit-modal-kicker">Evento y momento</div>
+        <div style="display: flex; gap: 0.4rem; align-items: center; flex-wrap: wrap; margin-bottom: 0.45rem">
+          <span class="audit-chip {{ badgeTone(act.badge) }}">
+            <i class="{{ act.icon }}"></i>
+            {{ act.text }}
+          </span>
+          <span class="audit-chip {{ badgeTone(mod.badge) }}">
+            <i class="{{ mod.icon }}"></i>
+            {{ mod.label }}
+          </span>
+        </div>
+        <div class="cell-sub cell-mono">{{ entry.action }}</div>
+        <div class="cell-sub" style="margin-top: 0.35rem">
+          <b>{{ entry.createdAt | date: 'dd/MM/yyyy HH:mm:ss' }}</b>
+          ({{ relativeAuditTime(entry.createdAt) }}) · Proveedor:
+          <b>{{ entry.tenantName || entry.tenantId || 'Plataforma' }}</b>
         </div>
       </div>
     </div>
 
     @if (selectedFields().length > 0) {
-      <div style="margin-bottom: 1rem">
-        <div class="cell-main" style="margin-bottom: 0.5rem">Datos registrados</div>
-        <div class="table-wrap">
-          <table>
+      <div style="margin-bottom: 1.1rem">
+        <div class="audit-modal-kicker">Parametros registrados</div>
+        <div class="table-wrap" style="border: 1px solid var(--border); border-radius: var(--radius)">
+          <table class="data-table">
             <thead>
               <tr>
                 <th>Campo</th>
@@ -332,10 +620,10 @@
                   <td>
                     <span class="cell-main">{{ f.label }}</span>
                     @if (f.label !== f.key) {
-                      <span class="cell-sub mono"> ({{ f.key }})</span>
+                      <span class="cell-sub cell-mono"> ({{ f.key }})</span>
                     }
                   </td>
-                  <td class="mono" style="word-break: break-word">{{ f.value }}</td>
+                  <td class="cell-mono" style="word-break: break-word">{{ f.value }}</td>
                 </tr>
               }
             </tbody>
@@ -345,26 +633,32 @@
     }
 
     <div>
-      <div class="cell-main" style="margin-bottom: 0.4rem">Traza completa</div>
-      <pre
-        class="mono"
-        style="
-          margin: 0;
-          padding: 0.75rem 0.9rem;
-          border-radius: 10px;
-          background: var(--surface-2, rgba(15, 23, 42, 0.05));
-          border: 1px solid var(--border);
-          font-size: 0.78rem;
-          white-space: pre-wrap;
-          word-break: break-word;
-          max-height: 220px;
-          overflow: auto;
-        "
-      >{{ entry.detail || 'Sin detalle adicional' }}</pre>
+      <div class="audit-raw-head">
+        <div class="audit-modal-kicker" style="margin-bottom: 0">Traza tecnica completa</div>
+        @if (entry.detail) {
+          <button
+            type="button"
+            class="btn btn-outline btn-sm"
+            (click)="copyRawDetail(entry)"
+          >
+            <i class="fas fa-copy"></i> Copiar traza
+          </button>
+        }
+      </div>
+      <pre class="audit-raw-pre">{{ entry.detail || 'Sin detalle adicional' }}</pre>
     </div>
 
     <div modalFooter>
-      <button type="button" class="btn btn-outline btn-sm" (click)="closeDetail()">Cerrar</button>
+      @if (entry.userId) {
+        <button
+          type="button"
+          class="btn btn-outline btn-sm"
+          (click)="selectActor(entry.userId); closeDetail()"
+        >
+          <i class="fas fa-filter"></i> Ver solo acciones de {{ entry.userName }}
+        </button>
+      }
+      <button type="button" class="btn btn-grad btn-sm" (click)="closeDetail()">Cerrar</button>
     </div>
   </app-modal>
 }
