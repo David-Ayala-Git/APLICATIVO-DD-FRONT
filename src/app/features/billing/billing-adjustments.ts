@@ -81,11 +81,11 @@ export function sanitizeRecurringRule(raw: unknown): RecurringClientRule | null 
     typeof kind !== 'string' ||
     !VALID_RECURRING_KINDS.includes(kind as RecurringRuleKind) ||
     !Number.isFinite(value) ||
-    value <= 0
+    value < 0
   ) {
     return null;
   }
-  if (kind === 'PERCENT_OFF' && value >= 100) {
+  if (kind === 'PERCENT_OFF' && value > 100) {
     return null;
   }
   const note = typeof obj['note'] === 'string' && obj['note'].trim() ? obj['note'].trim() : undefined;
@@ -127,10 +127,14 @@ export function sanitizePeriodOverride(raw: unknown): PeriodClientOverride | nul
     oneTimeKind === 'NONE' || !Number.isFinite(rawVal) || rawVal < 0
       ? 0
       : Math.round(rawVal * 100) / 100;
+  if (oneTimeKind === 'PERCENT_OFF' && oneTimeValue > 100) {
+    return null;
+  }
   const note = typeof obj['note'] === 'string' && obj['note'].trim() ? obj['note'].trim() : undefined;
 
-  const isNoop =
-    periodsCount === 1 && !includeUnpaidBalance && (oneTimeKind === 'NONE' || oneTimeValue === 0);
+  const hasOneTimeEffect =
+    oneTimeKind === 'CUSTOM_AMOUNT' || (oneTimeKind !== 'NONE' && oneTimeValue > 0);
+  const isNoop = periodsCount === 1 && !includeUnpaidBalance && !hasOneTimeEffect;
   if (isNoop) {
     return null;
   }
@@ -386,7 +390,7 @@ export function buildBillingPreviews(
       periodOverride,
       finalAmount,
       isCustomized: finalAmount !== planPrice,
-      invalidAmount: !Number.isFinite(finalAmount) || finalAmount < 1,
+      invalidAmount: !Number.isFinite(finalAmount) || finalAmount < 0,
       tags,
     });
   }

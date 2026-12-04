@@ -179,9 +179,32 @@ describe('billing-adjustments', () => {
     expect(luis.isCustomized).toBe(true);
   });
 
-  it('sanitizes invalid rules/noop overrides and extracts rules from tenant billing module config', () => {
-    expect(sanitizeRecurringRule({ kind: 'PERCENT_OFF', value: 100 })).toBeNull();
-    expect(sanitizeRecurringRule({ kind: 'FIXED_PRICE', value: 0 })).toBeNull();
+  it('allows zero adjustments (0 COP / 100% off) while rejecting negative or invalid rules', () => {
+    expect(sanitizeRecurringRule({ kind: 'PERCENT_OFF', value: 100 })).toEqual({
+      kind: 'PERCENT_OFF',
+      value: 100,
+    });
+    expect(sanitizeRecurringRule({ kind: 'FIXED_PRICE', value: 0 })).toEqual({
+      kind: 'FIXED_PRICE',
+      value: 0,
+    });
+    expect(sanitizeRecurringRule({ kind: 'FIXED_PRICE', value: -1 })).toBeNull();
+    expect(sanitizeRecurringRule({ kind: 'AMOUNT_OFF', value: -500 })).toBeNull();
+    expect(sanitizeRecurringRule({ kind: 'PERCENT_OFF', value: 101 })).toBeNull();
+
+    expect(
+      sanitizePeriodOverride({
+        periodsCount: 1,
+        includeUnpaidBalance: false,
+        oneTimeKind: 'CUSTOM_AMOUNT',
+        oneTimeValue: 0,
+      }),
+    ).toEqual({
+      periodsCount: 1,
+      includeUnpaidBalance: false,
+      oneTimeKind: 'CUSTOM_AMOUNT',
+      oneTimeValue: 0,
+    });
     expect(
       sanitizePeriodOverride({
         periodsCount: 1,
@@ -190,6 +213,37 @@ describe('billing-adjustments', () => {
         oneTimeValue: 0,
       }),
     ).toBeNull();
+
+    const zeroPreviews = buildBillingPreviews(
+      sampleClients,
+      samplePlans,
+      [],
+      '2026-12',
+      { 'c-1': { kind: 'FIXED_PRICE', value: 0 } },
+      {
+        'c-2': {
+          periodsCount: 1,
+          includeUnpaidBalance: false,
+          oneTimeKind: 'CUSTOM_AMOUNT',
+          oneTimeValue: 0,
+        },
+      },
+    );
+    expect(zeroPreviews.find((p) => p.client.id === 'c-1')?.finalAmount).toBe(0);
+    expect(zeroPreviews.find((p) => p.client.id === 'c-1')?.invalidAmount).toBe(false);
+    expect(zeroPreviews.find((p) => p.client.id === 'c-2')?.finalAmount).toBe(0);
+    expect(zeroPreviews.find((p) => p.client.id === 'c-2')?.invalidAmount).toBe(false);
+
+    const negativePreviews = buildBillingPreviews(
+      sampleClients,
+      samplePlans,
+      [],
+      '2026-12',
+      { 'c-1': { kind: 'AMOUNT_OFF', value: 90000 } },
+      {},
+    );
+    expect(negativePreviews.find((p) => p.client.id === 'c-1')?.finalAmount).toBe(-10000);
+    expect(negativePreviews.find((p) => p.client.id === 'c-1')?.invalidAmount).toBe(true);
 
     const tenant: Tenant = {
       id: 't-1',

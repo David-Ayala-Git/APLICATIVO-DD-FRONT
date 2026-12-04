@@ -174,7 +174,7 @@ export class BillingComponent {
     clientId: ['', Validators.required],
     planId: [''],
     period: [currentPeriod(), [Validators.required, Validators.pattern(/^\d{4}-\d{2}$/)]],
-    amount: [0, [Validators.required, Validators.min(1)]],
+    amount: [0, [Validators.required, Validators.min(0)]],
     dueDate: [defaultDueDate(), Validators.required],
   });
 
@@ -190,7 +190,7 @@ export class BillingComponent {
 
   protected readonly editForm = this.fb.nonNullable.group({
     planId: [''],
-    amount: [0, [Validators.required, Validators.min(1)]],
+    amount: [0, [Validators.required, Validators.min(0)]],
     dueDate: [defaultDueDate(), Validators.required],
     status: ['PENDING' as InvoiceStatus, Validators.required],
   });
@@ -346,15 +346,22 @@ export class BillingComponent {
     );
     const periodsCount = Math.max(1, Math.floor(Number(raw.periodsCount ?? 1)));
     const unpaidAdded = raw.includeUnpaidBalance ? target.unpaidPreviousAmount : 0;
+    const recurringVal = Number(raw.recurringValue ?? 0);
+    const oneTimeVal = Number(raw.oneTimeValue ?? 0);
     const recurringInvalid =
-      raw.recurringKind !== 'NONE' && (!recurringRule || monthlyRate < 1);
+      raw.recurringKind !== 'NONE' &&
+      (!Number.isFinite(recurringVal) ||
+        recurringVal < 0 ||
+        (raw.recurringKind === 'PERCENT_OFF' && recurringVal > 100) ||
+        !recurringRule ||
+        monthlyRate < 0);
     const oneTimeInvalid =
       raw.oneTimeKind === 'CUSTOM_AMOUNT'
-        ? Number(raw.oneTimeValue ?? 0) < 1
+        ? !Number.isFinite(oneTimeVal) || oneTimeVal < 0
         : raw.oneTimeKind === 'PERCENT_OFF'
-          ? Number(raw.oneTimeValue ?? 0) < 0 || Number(raw.oneTimeValue ?? 0) >= 100
+          ? !Number.isFinite(oneTimeVal) || oneTimeVal < 0 || oneTimeVal > 100
           : raw.oneTimeKind === 'AMOUNT_OFF'
-            ? Number(raw.oneTimeValue ?? 0) < 0
+            ? !Number.isFinite(oneTimeVal) || oneTimeVal < 0
             : false;
 
     return {
@@ -364,7 +371,7 @@ export class BillingComponent {
       periodsCount,
       unpaidAdded,
       finalAmount,
-      invalid: recurringInvalid || oneTimeInvalid || !Number.isFinite(finalAmount) || finalAmount < 1,
+      invalid: recurringInvalid || oneTimeInvalid || !Number.isFinite(finalAmount) || finalAmount < 0,
     };
   });
 
@@ -580,7 +587,7 @@ export class BillingComponent {
     if (plan) {
       const rule = this.recurringRules()[client.id] ?? null;
       const rate = computeMonthlyRate(Number(plan.price), rule);
-      this.form.controls.amount.setValue(rate > 0 ? rate : Number(plan.price));
+      this.form.controls.amount.setValue(rate >= 0 ? rate : Number(plan.price));
     }
   }
 
@@ -613,7 +620,7 @@ export class BillingComponent {
       const clientId = this.form.controls.clientId.value;
       const rule = clientId ? (this.recurringRules()[clientId] ?? null) : null;
       const rate = computeMonthlyRate(Number(plan.price), rule);
-      this.form.controls.amount.setValue(rate > 0 ? rate : Number(plan.price));
+      this.form.controls.amount.setValue(rate >= 0 ? rate : Number(plan.price));
     }
   }
 

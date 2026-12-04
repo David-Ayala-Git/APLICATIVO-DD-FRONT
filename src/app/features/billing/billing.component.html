@@ -437,15 +437,15 @@
                     id="adj-rec-val"
                     class="form-control mono"
                     type="number"
-                    min="1"
-                    [attr.max]="adjForm.controls.recurringKind.value === 'PERCENT_OFF' ? 99 : null"
+                    min="0"
+                    [attr.max]="adjForm.controls.recurringKind.value === 'PERCENT_OFF' ? 100 : null"
                     formControlName="recurringValue"
                     [placeholder]="
                       adjForm.controls.recurringKind.value === 'PERCENT_OFF' ? 'Ej. 15' : 'Ej. 60000'
                     "
                   />
-                  @if (draft && draft.monthlyRate < 1) {
-                    <div class="field-error">La tarifa mensual resultante debe ser mayor a $0.</div>
+                  @if (draft && draft.monthlyRate < 0) {
+                    <div class="field-error">La tarifa mensual resultante no puede ser negativa.</div>
                   }
                 </div>
 
@@ -550,8 +550,8 @@
                     id="adj-one-val"
                     class="form-control mono"
                     type="number"
-                    min="1"
-                    [attr.max]="adjForm.controls.oneTimeKind.value === 'PERCENT_OFF' ? 99 : null"
+                    min="0"
+                    [attr.max]="adjForm.controls.oneTimeKind.value === 'PERCENT_OFF' ? 100 : null"
                     formControlName="oneTimeValue"
                     [placeholder]="
                       adjForm.controls.oneTimeKind.value === 'PERCENT_OFF' ? 'Ej. 10' : 'Ej. 15000'
@@ -578,11 +578,11 @@
                   @if (draft.finalAmount !== target.planPrice) {
                     <span class="billing-price-old">{{ cop(target.planPrice) }}</span>
                   }
-                  {{ draft.finalAmount > 0 ? cop(draft.finalAmount) : 'Valor invalido' }}
+                  {{ draft.finalAmount >= 0 ? cop(draft.finalAmount) : 'Valor invalido' }}
                 </div>
                 @if (draft.invalid) {
                   <div class="field-error">
-                    Verifica los valores: el monto final a facturar debe ser mayor a $0.
+                    Verifica los valores: no se permiten montos negativos.
                   </div>
                 }
               </div>
@@ -894,9 +894,9 @@
         </div>
         <div class="form-group">
           <label for="i-amount">Valor (COP)</label>
-          <input id="i-amount" class="form-control mono" type="number" min="1" formControlName="amount" />
+          <input id="i-amount" class="form-control mono" type="number" min="0" formControlName="amount" />
           @if (form.controls.amount.touched && form.controls.amount.invalid) {
-            <div class="field-error">El valor debe ser mayor que cero.</div>
+            <div class="field-error">El valor no puede ser negativo.</div>
           }
         </div>
       </div>
@@ -956,9 +956,9 @@
       <div class="form-row">
         <div class="form-group">
           <label for="ei-amount">Valor (COP)</label>
-          <input id="ei-amount" class="form-control mono" type="number" min="1" formControlName="amount" />
+          <input id="ei-amount" class="form-control mono" type="number" min="0" formControlName="amount" />
           @if (editForm.controls.amount.touched && editForm.controls.amount.invalid) {
-            <div class="field-error">El valor debe ser mayor que cero.</div>
+            <div class="field-error">El valor no puede ser negativo.</div>
           }
         </div>
         <div class="form-group">
