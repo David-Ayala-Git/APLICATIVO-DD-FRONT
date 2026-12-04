@@ -33,7 +33,7 @@ interface BulkImportSummary {
   skippedInvalid: number;
 }
 
-/** CRM: listado de clientes con alta, edicion y filtros. dd_ms_crm. */
+/** CRM: listado de clientes con alta, edicion, eliminacion y filtros. dd_ms_crm. */
 @Component({
   selector: 'app-crm',
   imports: [
@@ -58,6 +58,7 @@ export class CrmComponent {
   protected readonly canCreate = this.tenantService.can('crm:create');
   protected readonly canBulkImport = this.tenantService.can('crm:bulk_import');
   protected readonly canEdit = this.tenantService.can('crm:edit');
+  protected readonly canDelete = this.tenantService.can('crm:delete');
 
   protected readonly clients = collection(() => this.api.clients(), [] as Client[]);
   protected readonly plans = collection(() => this.api.plans(), [] as Plan[]);
@@ -72,6 +73,7 @@ export class CrmComponent {
   protected readonly saving = signal(false);
   /** null = modal cerrado; un cliente = edicion; 'new' = alta. */
   protected readonly editing = signal<Client | 'new' | null>(null);
+  protected readonly deleting = signal<Client | null>(null);
   protected readonly codeMode = signal<'auto' | 'manual'>('auto');
   protected readonly nextAutoCode = signal('0001');
 
@@ -254,6 +256,40 @@ export class CrmComponent {
 
   protected closeModal(): void {
     this.editing.set(null);
+  }
+
+  protected confirmDelete(client: Client): void {
+    if (!this.canDelete()) {
+      return;
+    }
+    this.deleting.set(client);
+  }
+
+  protected closeDeleteModal(): void {
+    if (this.saving()) {
+      return;
+    }
+    this.deleting.set(null);
+  }
+
+  protected removeClient(): void {
+    const client = this.deleting();
+    if (!client || !this.canDelete() || this.saving()) {
+      return;
+    }
+    this.saving.set(true);
+    this.api.deleteClient(client.id).subscribe({
+      next: () => {
+        this.saving.set(false);
+        this.deleting.set(null);
+        this.toast.success(`Cliente "${client.fullName}" eliminado.`);
+        this.clients.reload();
+      },
+      error: (err: unknown) => {
+        this.saving.set(false);
+        this.toast.error(describeHttpError(err));
+      },
+    });
   }
 
   // ---------- Cargue masivo de clientes ----------

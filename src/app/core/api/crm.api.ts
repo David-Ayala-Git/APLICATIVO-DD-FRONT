@@ -39,6 +39,10 @@ export class CrmApi {
     return this.http.put<Client>(`${API.crm.clients}/${id}`, body);
   }
 
+  deleteClient(id: string): Observable<void> {
+    return this.http.delete<void>(`${API.crm.clients}/${id}`);
+  }
+
   plans(): Observable<Plan[]> {
     return this.http.get<Plan[]>(API.crm.plans);
   }

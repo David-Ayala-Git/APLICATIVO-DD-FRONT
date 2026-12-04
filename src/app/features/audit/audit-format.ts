@@ -114,6 +114,7 @@ const ACTION_LABELS: Record<string, AuditActionMeta> = {
   'client.create': { text: 'Creacion de cliente', badge: 'badge-success', icon: 'fas fa-user-plus' },
   'client.update': { text: 'Edicion de cliente', badge: 'badge-info', icon: 'fas fa-user-pen' },
   'client.status': { text: 'Estado de cliente', badge: 'badge-warning', icon: 'fas fa-user-clock' },
+  'client.delete': { text: 'Eliminacion de cliente', badge: 'badge-danger', icon: 'fas fa-user-minus' },
   'contract.create': { text: 'Creacion de contrato', badge: 'badge-success', icon: 'fas fa-file-signature' },
   'contract.sign': { text: 'Firma de contrato', badge: 'badge-success', icon: 'fas fa-signature' },
   'plan.create': { text: 'Creacion de plan', badge: 'badge-success', icon: 'fas fa-layer-group' },

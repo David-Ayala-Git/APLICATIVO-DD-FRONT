@@ -21,6 +21,7 @@ export const PAGE_ACTIONS: Record<string, PermissionAction[]> = {
     { key: 'crm:create', label: 'Crear clientes' },
     { key: 'crm:bulk_import', label: 'Cargue masivo' },
     { key: 'crm:edit', label: 'Editar clientes' },
+    { key: 'crm:delete', label: 'Eliminar clientes' },
   ],
   plans: [
     { key: 'plans:create', label: 'Crear planes' },

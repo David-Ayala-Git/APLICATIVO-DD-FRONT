@@ -143,6 +143,17 @@
                       <i class="fas fa-pen"></i>
                     </button>
                   }
+                  @if (canDelete()) {
+                    <button
+                      type="button"
+                      class="btn btn-ghost btn-icon"
+                      style="color: var(--danger)"
+                      title="Eliminar cliente"
+                      (click)="confirmDelete(client)"
+                    >
+                      <i class="fas fa-trash"></i>
+                    </button>
+                  }
                 </td>
               </tr>
             }
@@ -527,6 +538,47 @@
           }
         </button>
       }
+    </ng-container>
+  </app-modal>
+}
+
+@if (deleting(); as target) {
+  <app-modal title="Eliminar cliente" (close)="closeDeleteModal()">
+    <div class="alert alert-danger">
+      <i class="fas fa-triangle-exclamation"></i>
+      <span>
+        Vas a eliminar al cliente <b>{{ target.fullName }}</b>
+        @if (target.clientCode) {
+          (<span class="mono">{{ target.clientCode }}</span>)
+        }
+        con documento <span class="mono">{{ target.document }}</span>. Esta accion no se puede
+        deshacer.
+      </span>
+    </div>
+
+    <ng-container modalFooter>
+      <button
+        type="button"
+        class="btn btn-outline"
+        [disabled]="saving()"
+        (click)="closeDeleteModal()"
+      >
+        Cancelar
+      </button>
+      <button
+        appRipple
+        type="button"
+        class="btn btn-danger"
+        [disabled]="saving()"
+        (click)="removeClient()"
+      >
+        @if (saving()) {
+          <i class="fas fa-circle-notch" style="animation: spinSlow 1s linear infinite"></i>
+          Eliminando…
+        } @else {
+          <i class="fas fa-trash"></i> Eliminar cliente
+        }
+      </button>
     </ng-container>
   </app-modal>
 }
