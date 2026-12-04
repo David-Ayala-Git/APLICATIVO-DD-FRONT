@@ -1,9 +1,11 @@
 import { DatePipe } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { catchError, of } from 'rxjs';
+import { catchError, firstValueFrom, of } from 'rxjs';
 
-import { BillingApi, CrmApi } from '../../core/api';
+import { AuthApi, BillingApi, CrmApi } from '../../core/api';
+import { AuthService } from '../../core/auth/auth.service';
 import { Client, Invoice, InvoiceStatus, Plan } from '../../core/models';
 import { collection } from '../../core/state/collection';
 import { TenantService } from '../../core/state/tenant.service';
@@ -26,12 +28,33 @@ import {
 } from '../../shared/format';
 import { invoiceStatusLabel } from '../../shared/labels';
 import { paginate } from '../../shared/pagination';
+import {
+  ClientBillingPreview,
+  OneTimeKind,
+  PeriodClientOverride,
+  PeriodOverrideMap,
+  RecurringClientRule,
+  RecurringRuleKind,
+  RecurringRuleMap,
+  buildBillingPreviews,
+  cacheRecurringRules,
+  computeFinalBillingAmount,
+  computeMonthlyRate,
+  describeRecurringRule,
+  loadPeriodOverrides,
+  loadRecurringRules,
+  sanitizePeriodOverride,
+  sanitizeRecurringRule,
+  savePeriodOverrides,
+} from './billing-adjustments';
 
 type StatusFilter = InvoiceStatus | 'ALL';
+type RunFilter = 'PENDING' | 'ADJUSTED' | 'OVERDUE' | 'ALL' | 'INVOICED';
 
 /**
- * Facturacion: corrida masiva del periodo, factura manual, edicion/eliminacion
- * restringida al periodo actual (los periodos cerrados son inmutables) y cartera.
+ * Facturacion: corrida masiva del periodo con pre-ajustes por cliente
+ * (varios periodos / mora, descuentos permanentes y descuentos puntuales),
+ * factura manual, edicion/eliminacion restringida al periodo actual y cartera.
  */
 @Component({
   selector: 'app-billing',
@@ -50,6 +73,8 @@ type StatusFilter = InvoiceStatus | 'ALL';
 export class BillingComponent {
   private readonly api = inject(BillingApi);
   private readonly crm = inject(CrmApi);
+  private readonly authApi = inject(AuthApi);
+  private readonly auth = inject(AuthService);
   private readonly toast = inject(ToastService);
   private readonly fb = inject(FormBuilder);
   private readonly tenantService = inject(TenantService);
@@ -89,6 +114,46 @@ export class BillingComponent {
   protected readonly confirmRun = signal(false);
   protected readonly saving = signal(false);
   protected readonly running = signal(false);
+  protected readonly savingRule = signal(false);
+
+  // ---------- Pre-facturacion y ajustes por cliente ----------
+  protected readonly recurringRules = signal<RecurringRuleMap>({});
+  protected readonly periodOverrides = signal<PeriodOverrideMap>({});
+  protected readonly runSearch = signal('');
+  protected readonly runFilter = signal<RunFilter>('PENDING');
+  protected readonly runDueDate = signal(defaultDueDate());
+  protected readonly adjustingClientId = signal<string | null>(null);
+  protected readonly runProgress = signal({ done: 0, total: 0 });
+
+  private readonly syncBillingRulesEffect = effect(() => {
+    const tenant = this.tenantService.tenant();
+    const slug = tenant?.slug ?? this.auth.tenantSlug();
+    this.recurringRules.set(loadRecurringRules(slug, tenant));
+    this.periodOverrides.set(loadPeriodOverrides(slug, this.currentPeriodValue));
+  });
+
+  protected readonly runFilterOptions: { value: RunFilter; text: string }[] = [
+    { value: 'PENDING', text: 'Por facturar' },
+    { value: 'ADJUSTED', text: 'Con ajuste' },
+    { value: 'OVERDUE', text: 'Con mora anterior' },
+    { value: 'ALL', text: 'Todos' },
+    { value: 'INVOICED', text: 'Ya facturados' },
+  ];
+
+  protected readonly adjForm = this.fb.nonNullable.group({
+    recurringKind: ['NONE' as 'NONE' | RecurringRuleKind],
+    recurringValue: [0],
+    recurringNote: [''],
+    periodsCount: [1, [Validators.min(1), Validators.max(24)]],
+    includeUnpaidBalance: [false],
+    oneTimeKind: ['NONE' as OneTimeKind],
+    oneTimeValue: [0],
+    oneTimeNote: [''],
+  });
+
+  private readonly adjFormValue = toSignal(this.adjForm.valueChanges, {
+    initialValue: this.adjForm.getRawValue(),
+  });
 
   protected readonly statusOptions: { value: StatusFilter; text: string }[] = [
     { value: 'ALL', text: 'Todas' },
@@ -111,6 +176,16 @@ export class BillingComponent {
     period: [currentPeriod(), [Validators.required, Validators.pattern(/^\d{4}-\d{2}$/)]],
     amount: [0, [Validators.required, Validators.min(1)]],
     dueDate: [defaultDueDate(), Validators.required],
+  });
+
+  private readonly manualClientId = toSignal(this.form.controls.clientId.valueChanges, {
+    initialValue: this.form.controls.clientId.value,
+  });
+
+  protected readonly manualClientRecurringNote = computed(() => {
+    const clientId = this.manualClientId();
+    const rule = clientId ? this.recurringRules()[clientId] : null;
+    return rule ? describeRecurringRule(rule) : null;
   });
 
   protected readonly editForm = this.fb.nonNullable.group({
@@ -186,6 +261,113 @@ export class BillingComponent {
       .sort((a, b) => (a.issuedAt < b.issuedAt ? 1 : -1));
   });
 
+  /** Vista previa de todos los clientes activos con plan para la corrida del periodo actual. */
+  protected readonly runPreviews = computed(() =>
+    buildBillingPreviews(
+      this.clients.value(),
+      this.plans.value(),
+      this.invoices.value(),
+      this.currentPeriodValue,
+      this.recurringRules(),
+      this.periodOverrides(),
+    ),
+  );
+
+  protected readonly runSummary = computed(() => {
+    const all = this.runPreviews();
+    const pending = all.filter((r) => !r.alreadyInvoiced);
+    return {
+      totalEligible: all.length,
+      pendingCount: pending.length,
+      invoicedCount: all.length - pending.length,
+      customizedCount: pending.filter((r) => r.isCustomized).length,
+      unpaidClientsCount: pending.filter((r) => r.unpaidPreviousCount > 0).length,
+      recurringCount: all.filter((r) => r.recurringRule !== null).length,
+      estimatedTotal: pending.reduce((sum, r) => sum + (r.invalidAmount ? 0 : r.finalAmount), 0),
+      hasInvalid: pending.some((r) => r.invalidAmount),
+    };
+  });
+
+  protected readonly filteredRunPreviews = computed(() => {
+    const term = normalize(this.runSearch());
+    const filter = this.runFilter();
+    return this.runPreviews().filter((row) => {
+      if (filter === 'PENDING' && row.alreadyInvoiced) return false;
+      if (filter === 'INVOICED' && !row.alreadyInvoiced) return false;
+      if (filter === 'ADJUSTED' && !row.isCustomized && !row.recurringRule && !row.periodOverride) {
+        return false;
+      }
+      if (filter === 'OVERDUE' && row.unpaidPreviousCount === 0) return false;
+      if (!term) return true;
+      return [
+        row.client.clientCode,
+        row.client.fullName,
+        row.client.document,
+        row.plan.name,
+      ]
+        .map((v) => normalize(v))
+        .some((v) => v.includes(term));
+    });
+  });
+
+  protected readonly adjustingPreview = computed<ClientBillingPreview | null>(() => {
+    const id = this.adjustingClientId();
+    if (!id) return null;
+    return this.runPreviews().find((r) => r.client.id === id) ?? null;
+  });
+
+  /** Calculo en vivo del editor de ajuste para el cliente seleccionado. */
+  protected readonly adjDraft = computed(() => {
+    const target = this.adjustingPreview();
+    if (!target) {
+      return null;
+    }
+    const raw = this.adjFormValue();
+    const recurringRule =
+      raw.recurringKind && raw.recurringKind !== 'NONE'
+        ? sanitizeRecurringRule({
+            kind: raw.recurringKind,
+            value: raw.recurringValue,
+            note: raw.recurringNote,
+          })
+        : null;
+    const periodOverride = sanitizePeriodOverride({
+      periodsCount: raw.periodsCount,
+      includeUnpaidBalance: raw.includeUnpaidBalance,
+      oneTimeKind: raw.oneTimeKind,
+      oneTimeValue: raw.oneTimeValue,
+      note: raw.oneTimeNote,
+    });
+    const { monthlyRate, finalAmount } = computeFinalBillingAmount(
+      target.planPrice,
+      recurringRule,
+      periodOverride,
+      target.unpaidPreviousAmount,
+    );
+    const periodsCount = Math.max(1, Math.floor(Number(raw.periodsCount ?? 1)));
+    const unpaidAdded = raw.includeUnpaidBalance ? target.unpaidPreviousAmount : 0;
+    const recurringInvalid =
+      raw.recurringKind !== 'NONE' && (!recurringRule || monthlyRate < 1);
+    const oneTimeInvalid =
+      raw.oneTimeKind === 'CUSTOM_AMOUNT'
+        ? Number(raw.oneTimeValue ?? 0) < 1
+        : raw.oneTimeKind === 'PERCENT_OFF'
+          ? Number(raw.oneTimeValue ?? 0) < 0 || Number(raw.oneTimeValue ?? 0) >= 100
+          : raw.oneTimeKind === 'AMOUNT_OFF'
+            ? Number(raw.oneTimeValue ?? 0) < 0
+            : false;
+
+    return {
+      recurringRule,
+      periodOverride,
+      monthlyRate,
+      periodsCount,
+      unpaidAdded,
+      finalAmount,
+      invalid: recurringInvalid || oneTimeInvalid || !Number.isFinite(finalAmount) || finalAmount < 1,
+    };
+  });
+
   protected selectPeriod(period: string): void {
     if (!this.canSelectPeriod()) {
       return;
@@ -220,15 +402,186 @@ export class BillingComponent {
     return invoice.period === this.currentPeriodValue;
   }
 
+  protected openRunModal(): void {
+    this.runSearch.set('');
+    this.runFilter.set('PENDING');
+    this.runDueDate.set(defaultDueDate());
+    this.adjustingClientId.set(null);
+    this.runProgress.set({ done: 0, total: 0 });
+    this.confirmRun.set(true);
+  }
+
+  protected openClientAdjustment(preview: ClientBillingPreview): void {
+    const rec = preview.recurringRule;
+    const ov = preview.periodOverride;
+    this.adjForm.reset({
+      recurringKind: rec ? rec.kind : 'NONE',
+      recurringValue: rec ? rec.value : 0,
+      recurringNote: rec?.note ?? '',
+      periodsCount: ov ? ov.periodsCount : 1,
+      includeUnpaidBalance: ov ? ov.includeUnpaidBalance : false,
+      oneTimeKind: ov ? ov.oneTimeKind : 'NONE',
+      oneTimeValue: ov ? ov.oneTimeValue : 0,
+      oneTimeNote: ov?.note ?? '',
+    });
+    this.adjustingClientId.set(preview.client.id);
+  }
+
+  protected closeClientAdjustment(): void {
+    if (this.savingRule()) {
+      return;
+    }
+    this.adjustingClientId.set(null);
+  }
+
+  protected applyQuickPeriods(count: number): void {
+    this.adjForm.patchValue({
+      periodsCount: count,
+      includeUnpaidBalance: false,
+    });
+  }
+
+  protected applyQuickIncludeUnpaid(): void {
+    this.adjForm.patchValue({
+      periodsCount: 1,
+      includeUnpaidBalance: true,
+    });
+  }
+
+  protected async saveClientAdjustment(): Promise<void> {
+    const target = this.adjustingPreview();
+    const draft = this.adjDraft();
+    if (!target || !draft || draft.invalid || this.savingRule()) {
+      return;
+    }
+
+    const clientId = target.client.id;
+    const slug = this.tenantService.tenant()?.slug ?? this.auth.tenantSlug();
+
+    // 1. Guardar ajuste puntual para el periodo actual
+    const nextOverrides: PeriodOverrideMap = { ...this.periodOverrides() };
+    if (draft.periodOverride) {
+      nextOverrides[clientId] = draft.periodOverride;
+    } else {
+      delete nextOverrides[clientId];
+    }
+    this.periodOverrides.set(nextOverrides);
+    savePeriodOverrides(slug, this.currentPeriodValue, nextOverrides);
+
+    // 2. Guardar tarifa/descuento permanente si cambio
+    const prevRec = this.recurringRules()[clientId] ?? null;
+    const nextRec = draft.recurringRule;
+    const recurringChanged = JSON.stringify(prevRec) !== JSON.stringify(nextRec);
+
+    if (recurringChanged) {
+      const nextRules: RecurringRuleMap = { ...this.recurringRules() };
+      if (nextRec) {
+        nextRules[clientId] = nextRec;
+      } else {
+        delete nextRules[clientId];
+      }
+      await this.persistRecurringRules(nextRules);
+    }
+
+    this.adjustingClientId.set(null);
+    this.toast.success(
+      `Ajuste guardado para ${target.client.fullName}: valor ${cop(draft.finalAmount)}.`,
+    );
+  }
+
+  protected async clearClientAdjustment(preview: ClientBillingPreview): Promise<void> {
+    if (this.savingRule()) {
+      return;
+    }
+    const clientId = preview.client.id;
+    const slug = this.tenantService.tenant()?.slug ?? this.auth.tenantSlug();
+
+    if (this.periodOverrides()[clientId]) {
+      const nextOverrides: PeriodOverrideMap = { ...this.periodOverrides() };
+      delete nextOverrides[clientId];
+      this.periodOverrides.set(nextOverrides);
+      savePeriodOverrides(slug, this.currentPeriodValue, nextOverrides);
+    }
+
+    if (this.recurringRules()[clientId]) {
+      const nextRules: RecurringRuleMap = { ...this.recurringRules() };
+      delete nextRules[clientId];
+      await this.persistRecurringRules(nextRules);
+    }
+
+    if (this.adjustingClientId() === clientId) {
+      this.adjustingClientId.set(null);
+    }
+    this.toast.info(`Se restablecio la tarifa normal del plan para ${preview.client.fullName}.`);
+  }
+
+  private async persistRecurringRules(nextRules: RecurringRuleMap): Promise<void> {
+    const tenant = this.tenantService.tenant();
+    const slug = tenant?.slug ?? this.auth.tenantSlug();
+    this.recurringRules.set(nextRules);
+    cacheRecurringRules(slug, nextRules);
+
+    const role = this.auth.role();
+    const canPersistToBackend = role === 'ADMIN_ISP' || role === 'SUPER_ADMIN';
+    const billingMod = tenant?.modules.find((m) => m.moduleKey === 'billing');
+
+    if (!tenant || !billingMod || !canPersistToBackend) {
+      return;
+    }
+
+    const nextConfig: Record<string, unknown> = { ...(billingMod.config ?? {}) };
+    if (Object.keys(nextRules).length > 0) {
+      nextConfig['clientBillingRules'] = nextRules;
+    } else {
+      delete nextConfig['clientBillingRules'];
+    }
+
+    this.savingRule.set(true);
+    try {
+      const updated = await firstValueFrom(
+        this.authApi.updateModule(tenant.id, 'billing', {
+          enabled: billingMod.enabled,
+          config: Object.keys(nextConfig).length > 0 ? nextConfig : null,
+        }),
+      );
+      this.tenantService.replaceTenant(updated);
+    } catch (err: unknown) {
+      this.toast.error(
+        `El ajuste quedo guardado localmente, pero no se pudo sincronizar en el servidor: ${describeHttpError(err)}`,
+      );
+    } finally {
+      this.savingRule.set(false);
+    }
+  }
+
   protected openCreate(): void {
+    const firstClient = this.clients.value()[0];
     this.form.reset({
-      clientId: this.clients.value()[0]?.id ?? '',
+      clientId: firstClient?.id ?? '',
       planId: '',
       period: currentPeriod(),
       amount: 0,
       dueDate: defaultDueDate(),
     });
+    if (firstClient) {
+      this.onClientChange(firstClient.id);
+    }
     this.creating.set(true);
+  }
+
+  protected onClientChange(clientId: string): void {
+    const client = this.clients.value().find((c) => c.id === clientId);
+    if (!client) {
+      return;
+    }
+    const planId = client.planId ?? '';
+    this.form.controls.planId.setValue(planId);
+    const plan = this.plans.value().find((p) => p.id === planId);
+    if (plan) {
+      const rule = this.recurringRules()[client.id] ?? null;
+      const rate = computeMonthlyRate(Number(plan.price), rule);
+      this.form.controls.amount.setValue(rate > 0 ? rate : Number(plan.price));
+    }
   }
 
   protected openEdit(invoice: Invoice): void {
@@ -253,11 +606,14 @@ export class BillingComponent {
     this.deleting.set(invoice);
   }
 
-  /** Al elegir plan, precargamos su precio: es el caso normal. */
+  /** Al elegir plan, precargamos su precio (aplicando tarifa recurrente del cliente si existe). */
   protected onPlanChange(planId: string): void {
     const plan = this.plans.value().find((p) => p.id === planId);
     if (plan) {
-      this.form.controls.amount.setValue(Number(plan.price));
+      const clientId = this.form.controls.clientId.value;
+      const rule = clientId ? (this.recurringRules()[clientId] ?? null) : null;
+      const rate = computeMonthlyRate(Number(plan.price), rule);
+      this.form.controls.amount.setValue(rate > 0 ? rate : Number(plan.price));
     }
   }
 
@@ -269,10 +625,14 @@ export class BillingComponent {
   }
 
   protected closeModals(): void {
+    if (this.running() || this.savingRule()) {
+      return;
+    }
     this.creating.set(false);
     this.editing.set(null);
     this.deleting.set(null);
     this.confirmRun.set(false);
+    this.adjustingClientId.set(null);
   }
 
   protected save(): void {
@@ -353,27 +713,94 @@ export class BillingComponent {
     });
   }
 
-  /** Corrida mensual: el backend decide a quien facturar y que omitir. */
-  protected runBilling(): void {
-    if (this.running()) {
+  /**
+   * Corrida mensual: primero emite las facturas de clientes con valor ajustado
+   * (descuentos permanentes, descuentos puntuales o varios periodos) y luego
+   * ejecuta POST /api/billing/run para el resto (el backend omite los ya facturados).
+   */
+  protected async runBilling(): Promise<void> {
+    if (this.running() || this.savingRule()) {
       return;
     }
+    if (this.runSummary().hasInvalid) {
+      this.toast.error('Corrige los clientes con valor invalido antes de ejecutar la corrida.');
+      return;
+    }
+
+    const pending = this.runPreviews().filter((r) => !r.alreadyInvoiced);
+    const customized = pending.filter((r) => r.isCustomized);
+    const dueDate = this.runDueDate() || defaultDueDate();
+
     this.running.set(true);
-    this.api.runBilling().subscribe({
-      next: (result) => {
-        this.running.set(false);
-        this.confirmRun.set(false);
-        this.toast.success(
-          `Periodo ${result.period}: ${result.invoicesCreated} facturas creadas, ` +
-            `${result.invoicesSkipped} omitidas de ${result.clientsEvaluated} clientes.`,
+    this.runProgress.set({ done: 0, total: customized.length + 1 });
+
+    let customCreated = 0;
+    const billedClientIds = new Set<string>();
+
+    for (let i = 0; i < customized.length; i++) {
+      const row = customized[i];
+      try {
+        await firstValueFrom(
+          this.api.createInvoice({
+            clientId: row.client.id,
+            planId: row.client.planId,
+            period: this.currentPeriodValue,
+            amount: row.finalAmount,
+            dueDate,
+          }),
         );
-        this.invoices.reload();
-      },
-      error: (err: unknown) => {
+        customCreated++;
+        billedClientIds.add(row.client.id);
+        this.runProgress.set({ done: i + 1, total: customized.length + 1 });
+      } catch (err: unknown) {
         this.running.set(false);
-        this.toast.error(describeHttpError(err));
-      },
-    });
+        this.toast.error(
+          `Error al emitir factura ajustada de ${row.client.fullName}: ${describeHttpError(err)}. ` +
+            'La corrida se detuvo para evitar facturar con tarifa normal.',
+        );
+        if (customCreated > 0) {
+          this.invoices.reload();
+        }
+        return;
+      }
+    }
+
+    try {
+      const result = await firstValueFrom(this.api.runBilling());
+      this.runProgress.set({ done: customized.length + 1, total: customized.length + 1 });
+
+      // Limpiar ajustes puntuales de los clientes facturados (conservando los permanentes)
+      if (billedClientIds.size > 0) {
+        const slug = this.tenantService.tenant()?.slug ?? this.auth.tenantSlug();
+        const remaining: PeriodOverrideMap = { ...this.periodOverrides() };
+        for (const id of billedClientIds) {
+          delete remaining[id];
+        }
+        this.periodOverrides.set(remaining);
+        savePeriodOverrides(slug, this.currentPeriodValue, remaining);
+      }
+
+      this.running.set(false);
+      this.confirmRun.set(false);
+      this.adjustingClientId.set(null);
+
+      const totalCreated = customCreated + result.invoicesCreated;
+      const skipped = Math.max(0, result.invoicesSkipped - customCreated);
+      const detail =
+        customCreated > 0
+          ? ` (${customCreated} con valor ajustado y ${result.invoicesCreated} con tarifa del plan)`
+          : '';
+      this.toast.success(
+        `Periodo ${result.period}: ${totalCreated} factura(s) creada(s)${detail}, ${skipped} omitida(s).`,
+      );
+      this.invoices.reload();
+    } catch (err: unknown) {
+      this.running.set(false);
+      this.toast.error(describeHttpError(err));
+      if (customCreated > 0) {
+        this.invoices.reload();
+      }
+    }
   }
 
   protected readonly cop = cop;

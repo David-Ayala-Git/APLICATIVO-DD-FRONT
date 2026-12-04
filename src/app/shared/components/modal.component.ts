@@ -11,6 +11,7 @@ import { Component, HostListener, booleanAttribute, input, output } from '@angul
       <div
         class="modal"
         [class.wide]="wide()"
+        [class.xl]="xl()"
         role="dialog"
         aria-modal="true"
         [attr.aria-label]="title()"
@@ -35,6 +36,7 @@ export class ModalComponent {
   readonly title = input.required<string>();
   /** `<app-modal wide>` basta; booleanAttribute acepta el atributo sin valor. */
   readonly wide = input(false, { transform: booleanAttribute });
+  readonly xl = input(false, { transform: booleanAttribute });
   readonly close = output<void>();
 
   onBackdrop(event: MouseEvent): void {

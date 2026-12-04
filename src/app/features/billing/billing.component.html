@@ -13,8 +13,13 @@
       <i class="fas fa-rotate"></i> Actualizar
     </button>
     @if (canRunBilling()) {
-      <button appRipple type="button" class="btn btn-accent btn-sm" (click)="confirmRun.set(true)">
+      <button appRipple type="button" class="btn btn-accent btn-sm" (click)="openRunModal()">
         <i class="fas fa-bolt"></i> Generar periodo
+        @if (runSummary().customizedCount > 0) {
+          <span class="badge badge-violet" style="margin-left: 0.2rem; padding: 0.1rem 0.45rem">
+            {{ runSummary().customizedCount }}
+          </span>
+        }
       </button>
     }
     @if (canCreateInvoice()) {
@@ -285,27 +290,554 @@
 </div>
 
 @if (confirmRun()) {
-  <app-modal title="Generar facturacion del periodo" (close)="closeModals()">
-    <div class="alert alert-info">
+  <app-modal
+    [title]="'Generar facturacion · ' + periodLabel(currentPeriodValue)"
+    xl
+    (close)="closeModals()"
+  >
+    <div class="alert alert-info" style="margin-bottom: 1rem">
       <i class="fas fa-circle-info"></i>
       <span>
-        El microservicio recorre los clientes activos del proveedor y emite la factura del periodo
-        <b>{{ currentPeriodValue }}</b> a quien le falte. Los clientes que ya tienen factura se
-        omiten, asi que puedes ejecutarlo mas de una vez sin duplicar.
+        Revisa los clientes activos antes de emitir <b>{{ currentPeriodValue }}</b>. Puedes
+        <b>ajustar el valor de cualquier cliente</b> para cobrar varios periodos por mora, aplicar un
+        <b>descuento permanente (todos los periodos)</b> o un
+        <b>descuento puntual solo para este periodo</b>. Quienes ya tienen factura se omiten.
       </span>
     </div>
-    <p class="hint">
-      Si usas facturacion electronica, el timbrado ante la DIAN ocurre despues de la emision.
+
+    <div class="billing-run-kpis">
+      <div class="billing-run-kpi">
+        <div class="billing-run-kpi-label">Por facturar</div>
+        <div class="billing-run-kpi-val">
+          {{ runSummary().pendingCount }}
+          @if (runSummary().invoicedCount > 0) {
+            <span class="cell-sub" style="font-weight: 500">
+              · {{ runSummary().invoicedCount }} ya emitida(s)
+            </span>
+          }
+        </div>
+      </div>
+      <div class="billing-run-kpi">
+        <div class="billing-run-kpi-label">Con valor ajustado</div>
+        <div class="billing-run-kpi-val" style="color: var(--primary)">
+          {{ runSummary().customizedCount }}
+          @if (runSummary().recurringCount > 0) {
+            <span class="cell-sub" style="font-weight: 500">
+              · {{ runSummary().recurringCount }} permanente(s)
+            </span>
+          }
+        </div>
+      </div>
+      <div class="billing-run-kpi">
+        <div class="billing-run-kpi-label">Con mora anterior</div>
+        <div
+          class="billing-run-kpi-val"
+          [style.color]="runSummary().unpaidClientsCount > 0 ? 'var(--warning)' : null"
+        >
+          {{ runSummary().unpaidClientsCount }}
+        </div>
+      </div>
+      <div class="billing-run-kpi">
+        <div class="billing-run-kpi-label">Total estimado del periodo</div>
+        <div class="billing-run-kpi-val" style="color: var(--success)">
+          {{ cop(runSummary().estimatedTotal) }}
+        </div>
+      </div>
+    </div>
+
+    @if (adjustingPreview(); as target) {
+      @let draft = adjDraft();
+      <div class="billing-adj-card">
+        <div class="billing-adj-head">
+          <div>
+            <div class="cell-main" style="font-size: 0.96rem">
+              <i class="fas fa-sliders" style="color: var(--primary); margin-right: 0.35rem"></i>
+              Ajustar facturacion · {{ target.client.fullName }}
+            </div>
+            <div class="cell-sub">
+              @if (target.client.clientCode) {
+                <span class="mono">#{{ target.client.clientCode }}</span> ·
+              }
+              {{ target.client.document }} · Plan <b>{{ target.plan.name }}</b> ({{ cop(target.planPrice) }}/mes)
+            </div>
+          </div>
+          <button
+            type="button"
+            class="btn btn-ghost btn-sm"
+            [disabled]="savingRule()"
+            (click)="closeClientAdjustment()"
+          >
+            <i class="fas fa-arrow-left"></i> Volver a la lista
+          </button>
+        </div>
+
+        @if (target.unpaidPreviousCount > 0) {
+          <div class="alert alert-warning" style="margin-bottom: 0.9rem">
+            <i class="fas fa-triangle-exclamation"></i>
+            <div style="flex: 1">
+              <div>
+                Tiene <b>{{ target.unpaidPreviousCount }} factura(s) sin pagar</b> de periodos
+                anteriores (<span class="mono">{{ target.unpaidPreviousPeriods.join(', ') }}</span>)
+                por un total de <b>{{ cop(target.unpaidPreviousAmount) }}</b>.
+              </div>
+              <div class="row-wrap" style="margin-top: 0.45rem; gap: 0.4rem">
+                <button
+                  type="button"
+                  class="btn btn-outline btn-sm"
+                  (click)="applyQuickPeriods(target.unpaidPreviousCount + 1)"
+                >
+                  <i class="fas fa-layer-group"></i>
+                  Cobrar {{ target.unpaidPreviousCount + 1 }} periodos
+                </button>
+                <button
+                  type="button"
+                  class="btn btn-outline btn-sm"
+                  (click)="applyQuickIncludeUnpaid()"
+                >
+                  <i class="fas fa-plus"></i>
+                  Sumar saldo pendiente (+{{ cop(target.unpaidPreviousAmount) }})
+                </button>
+              </div>
+            </div>
+          </div>
+        }
+
+        <form [formGroup]="adjForm" (ngSubmit)="saveClientAdjustment()">
+          <div class="billing-adj-sections">
+            <!-- 1. Descuento / tarifa permanente para todos los periodos -->
+            <div class="billing-adj-box">
+              <div class="billing-adj-box-title">
+                <i class="fas fa-repeat" style="color: var(--primary)"></i>
+                Descuento / tarifa para todos los periodos
+              </div>
+              <div class="hint" style="margin-top: 0; margin-bottom: 0.7rem">
+                Se conserva automaticamente en las proximas facturaciones de este cliente.
+              </div>
+
+              <div class="form-group" style="margin-bottom: 0.75rem">
+                <label for="adj-rec-kind">Tipo de tarifa permanente</label>
+                <select id="adj-rec-kind" class="form-control" formControlName="recurringKind">
+                  <option value="NONE">Tarifa normal del plan ({{ cop(target.planPrice) }})</option>
+                  <option value="FIXED_PRICE">Tarifa fija menor (COP / mes)</option>
+                  <option value="AMOUNT_OFF">Descuento fijo en COP (todos los meses)</option>
+                  <option value="PERCENT_OFF">Descuento en porcentaje % (todos los meses)</option>
+                </select>
+              </div>
+
+              @if (adjForm.controls.recurringKind.value !== 'NONE') {
+                <div class="form-group" style="margin-bottom: 0.75rem">
+                  <label for="adj-rec-val">
+                    @switch (adjForm.controls.recurringKind.value) {
+                      @case ('FIXED_PRICE') { Nuevo valor mensual (COP) }
+                      @case ('AMOUNT_OFF') { Valor del descuento mensual (COP) }
+                      @case ('PERCENT_OFF') { Porcentaje de descuento (%) }
+                    }
+                  </label>
+                  <input
+                    id="adj-rec-val"
+                    class="form-control mono"
+                    type="number"
+                    min="1"
+                    [attr.max]="adjForm.controls.recurringKind.value === 'PERCENT_OFF' ? 99 : null"
+                    formControlName="recurringValue"
+                    [placeholder]="
+                      adjForm.controls.recurringKind.value === 'PERCENT_OFF' ? 'Ej. 15' : 'Ej. 60000'
+                    "
+                  />
+                  @if (draft && draft.monthlyRate < 1) {
+                    <div class="field-error">La tarifa mensual resultante debe ser mayor a $0.</div>
+                  }
+                </div>
+
+                <div class="form-group" style="margin-bottom: 0">
+                  <label for="adj-rec-note">Motivo (opcional)</label>
+                  <input
+                    id="adj-rec-note"
+                    class="form-control"
+                    formControlName="recurringNote"
+                    placeholder="Ej. Convenio cliente antiguo"
+                  />
+                </div>
+              }
+            </div>
+
+            <!-- 2. Ajuste puntual solo para el periodo actual -->
+            <div class="billing-adj-box">
+              <div class="billing-adj-box-title">
+                <i class="fas fa-calendar-day" style="color: var(--accent-dark)"></i>
+                Ajuste solo para {{ currentPeriodValue }}
+              </div>
+              <div class="hint" style="margin-top: 0; margin-bottom: 0.7rem">
+                Aplica unicamente a la factura de este periodo (ej. cobrar 2 meses o descuento puntual).
+              </div>
+
+              <div class="form-group" style="margin-bottom: 0.75rem">
+                <label for="adj-periods">Cantidad de periodos a cobrar</label>
+                <div class="row-wrap" style="gap: 0.45rem; align-items: center">
+                  <input
+                    id="adj-periods"
+                    class="form-control mono"
+                    type="number"
+                    min="1"
+                    max="24"
+                    style="width: 90px"
+                    formControlName="periodsCount"
+                  />
+                  <button
+                    type="button"
+                    class="badge"
+                    [class.badge-violet]="adjForm.controls.periodsCount.value === 1"
+                    [class.badge-gray]="adjForm.controls.periodsCount.value !== 1"
+                    style="cursor: pointer; border: none; font-family: inherit"
+                    (click)="applyQuickPeriods(1)"
+                  >
+                    1 periodo
+                  </button>
+                  <button
+                    type="button"
+                    class="badge"
+                    [class.badge-warning]="adjForm.controls.periodsCount.value === 2"
+                    [class.badge-gray]="adjForm.controls.periodsCount.value !== 2"
+                    style="cursor: pointer; border: none; font-family: inherit"
+                    (click)="applyQuickPeriods(2)"
+                  >
+                    2 periodos
+                  </button>
+                  <button
+                    type="button"
+                    class="badge"
+                    [class.badge-warning]="adjForm.controls.periodsCount.value === 3"
+                    [class.badge-gray]="adjForm.controls.periodsCount.value !== 3"
+                    style="cursor: pointer; border: none; font-family: inherit"
+                    (click)="applyQuickPeriods(3)"
+                  >
+                    3 periodos
+                  </button>
+                </div>
+              </div>
+
+              @if (target.unpaidPreviousCount > 0) {
+                <div class="form-group" style="margin-bottom: 0.75rem">
+                  <label class="row" style="gap: 0.5rem; cursor: pointer; margin: 0">
+                    <input type="checkbox" formControlName="includeUnpaidBalance" />
+                    <span>
+                      Sumar saldo impago anterior (+{{ cop(target.unpaidPreviousAmount) }})
+                    </span>
+                  </label>
+                </div>
+              }
+
+              <div class="form-group" style="margin-bottom: 0.75rem">
+                <label for="adj-one-kind">Descuento o valor solo para este periodo</label>
+                <select id="adj-one-kind" class="form-control" formControlName="oneTimeKind">
+                  <option value="NONE">Sin ajuste puntual adicional</option>
+                  <option value="AMOUNT_OFF">Descuento fijo en COP (solo este periodo)</option>
+                  <option value="PERCENT_OFF">Descuento en % (solo este periodo)</option>
+                  <option value="CUSTOM_AMOUNT">Definir valor exacto (solo este periodo)</option>
+                </select>
+              </div>
+
+              @if (adjForm.controls.oneTimeKind.value !== 'NONE') {
+                <div class="form-group" style="margin-bottom: 0">
+                  <label for="adj-one-val">
+                    @switch (adjForm.controls.oneTimeKind.value) {
+                      @case ('AMOUNT_OFF') { Descuento en COP }
+                      @case ('PERCENT_OFF') { Porcentaje de descuento (%) }
+                      @case ('CUSTOM_AMOUNT') { Valor exacto a cobrar en {{ currentPeriodValue }} (COP) }
+                    }
+                  </label>
+                  <input
+                    id="adj-one-val"
+                    class="form-control mono"
+                    type="number"
+                    min="1"
+                    [attr.max]="adjForm.controls.oneTimeKind.value === 'PERCENT_OFF' ? 99 : null"
+                    formControlName="oneTimeValue"
+                    [placeholder]="
+                      adjForm.controls.oneTimeKind.value === 'PERCENT_OFF' ? 'Ej. 10' : 'Ej. 15000'
+                    "
+                  />
+                </div>
+              }
+            </div>
+          </div>
+
+          @if (draft) {
+            <div class="billing-adj-summary">
+              <div>
+                <div class="cell-sub">
+                  Tarifa mensual: <b>{{ cop(draft.monthlyRate) }}</b>
+                  @if (draft.periodsCount > 1) {
+                    · × {{ draft.periodsCount }} periodos ({{ cop(draft.monthlyRate * draft.periodsCount) }})
+                  }
+                  @if (draft.unpaidAdded > 0) {
+                    · + saldo anterior ({{ cop(draft.unpaidAdded) }})
+                  }
+                </div>
+                <div class="billing-adj-total">
+                  @if (draft.finalAmount !== target.planPrice) {
+                    <span class="billing-price-old">{{ cop(target.planPrice) }}</span>
+                  }
+                  {{ draft.finalAmount > 0 ? cop(draft.finalAmount) : 'Valor invalido' }}
+                </div>
+                @if (draft.invalid) {
+                  <div class="field-error">
+                    Verifica los valores: el monto final a facturar debe ser mayor a $0.
+                  </div>
+                }
+              </div>
+
+              <div class="row-wrap" style="gap: 0.5rem">
+                @if (target.recurringRule || target.periodOverride) {
+                  <button
+                    type="button"
+                    class="btn btn-ghost btn-sm"
+                    style="color: var(--danger)"
+                    [disabled]="savingRule()"
+                    (click)="clearClientAdjustment(target)"
+                  >
+                    <i class="fas fa-rotate-left"></i> Quitar ajustes
+                  </button>
+                }
+                <button
+                  type="button"
+                  class="btn btn-outline btn-sm"
+                  [disabled]="savingRule()"
+                  (click)="closeClientAdjustment()"
+                >
+                  Cancelar
+                </button>
+                <button
+                  appRipple
+                  type="submit"
+                  class="btn btn-grad btn-sm"
+                  [disabled]="draft.invalid || savingRule()"
+                >
+                  @if (savingRule()) {
+                    <i class="fas fa-circle-notch" style="animation: spinSlow 1s linear infinite"></i>
+                    Guardando…
+                  } @else {
+                    <i class="fas fa-check"></i> Aplicar ajuste
+                  }
+                </button>
+              </div>
+            </div>
+          }
+        </form>
+      </div>
+    } @else {
+      <div class="billing-run-toolbar">
+        <div class="topbar-search" style="flex: 1 1 220px; max-width: 300px">
+          <i class="fas fa-search"></i>
+          <input
+            placeholder="Buscar cliente, codigo, documento o plan…"
+            [value]="runSearch()"
+            (input)="runSearch.set($any($event.target).value)"
+            aria-label="Buscar cliente en pre-facturacion"
+          />
+        </div>
+
+        <div class="row-wrap" style="gap: 0.35rem">
+          @for (opt of runFilterOptions; track opt.value) {
+            <button
+              type="button"
+              class="badge"
+              [class.badge-violet]="runFilter() === opt.value"
+              [class.badge-gray]="runFilter() !== opt.value"
+              style="cursor: pointer; border: none; font-family: inherit"
+              (click)="runFilter.set(opt.value)"
+            >
+              {{ opt.text }}
+            </button>
+          }
+        </div>
+
+        <div class="row" style="gap: 0.4rem; align-items: center">
+          <label for="run-due-date" class="cell-sub" style="margin: 0; white-space: nowrap">
+            Vence:
+          </label>
+          <input
+            id="run-due-date"
+            type="date"
+            class="form-control"
+            style="width: auto; padding: 0.35rem 0.65rem; font-size: 0.8rem"
+            [value]="runDueDate()"
+            (change)="runDueDate.set($any($event.target).value)"
+          />
+        </div>
+      </div>
+
+      @if (filteredRunPreviews().length === 0) {
+        <div class="empty" style="padding: 1.5rem 1rem">
+          <i class="fas fa-users-slash"></i>
+          <div class="empty-title">Sin clientes en esta vista</div>
+          <p>
+            @if (runFilter() === 'PENDING' && runSummary().invoicedCount > 0) {
+              Todos los clientes activos con plan ya tienen factura en {{ currentPeriodValue }}.
+            } @else {
+              Ajusta el filtro o la busqueda para ver otros clientes.
+            }
+          </p>
+        </div>
+      } @else {
+        <div class="billing-run-table-box">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Cliente</th>
+                <th>Plan base</th>
+                <th>Ajuste / mora</th>
+                <th>Valor a facturar</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of filteredRunPreviews(); track row.client.id) {
+                <tr>
+                  <td>
+                    <div class="cell-main">
+                      @if (row.client.clientCode) {
+                        <span class="badge badge-violet mono" style="margin-right: 0.35rem">
+                          {{ row.client.clientCode }}
+                        </span>
+                      }
+                      {{ row.client.fullName }}
+                    </div>
+                    <div class="cell-sub">
+                      {{ row.client.document }}
+                      @if (row.unpaidPreviousCount > 0) {
+                        ·
+                        <span style="color: var(--warning); font-weight: 600">
+                          {{ row.unpaidPreviousCount }} mes(es) impago(s): {{ cop(row.unpaidPreviousAmount) }}
+                        </span>
+                      }
+                    </div>
+                  </td>
+                  <td>
+                    <div>{{ row.plan.name }}</div>
+                    <div class="cell-sub mono">{{ cop(row.planPrice) }}/mes</div>
+                  </td>
+                  <td>
+                    @if (row.alreadyInvoiced) {
+                      <span class="badge badge-success">
+                        <i class="fas fa-circle-check"></i> Ya facturado
+                      </span>
+                    } @else if (row.tags.length > 0) {
+                      <div class="row-wrap" style="gap: 0.3rem">
+                        @for (tag of row.tags; track tag.text) {
+                          <span class="badge badge-{{ tag.tone }}">{{ tag.text }}</span>
+                        }
+                      </div>
+                    } @else {
+                      <span class="cell-sub">Tarifa normal</span>
+                    }
+                  </td>
+                  <td class="mono" style="font-weight: 700; white-space: nowrap">
+                    @if (row.alreadyInvoiced) {
+                      <span class="cell-sub">—</span>
+                    } @else {
+                      @if (row.isCustomized) {
+                        <span class="billing-price-old">{{ cop(row.planPrice) }}</span>
+                      }
+                      <span
+                        [style.color]="
+                          row.invalidAmount
+                            ? 'var(--danger)'
+                            : row.isCustomized
+                              ? 'var(--primary)'
+                              : null
+                        "
+                      >
+                        {{ cop(row.finalAmount) }}
+                      </span>
+                    }
+                  </td>
+                  <td class="actions">
+                    @if (!row.alreadyInvoiced) {
+                      <button
+                        type="button"
+                        class="btn btn-outline btn-sm"
+                        title="Modificar valor, periodos o descuento de este cliente"
+                        (click)="openClientAdjustment(row)"
+                      >
+                        <i class="fas fa-sliders"></i> Ajustar
+                      </button>
+                      @if (row.recurringRule || row.periodOverride) {
+                        <button
+                          type="button"
+                          class="btn btn-ghost btn-icon"
+                          title="Restablecer a tarifa normal del plan"
+                          (click)="clearClientAdjustment(row)"
+                        >
+                          <i class="fas fa-rotate-left"></i>
+                        </button>
+                      }
+                    } @else if (row.recurringRule) {
+                      <button
+                        type="button"
+                        class="btn btn-ghost btn-sm"
+                        title="Ver o editar tarifa permanente para proximos periodos"
+                        (click)="openClientAdjustment(row)"
+                      >
+                        <i class="fas fa-repeat"></i> Tarifa
+                      </button>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    }
+
+    @if (running()) {
+      <div style="margin-top: 1rem">
+        <div class="progress-label">
+          <span>Generando facturas del periodo {{ currentPeriodValue }}…</span>
+          <b class="mono">{{ runProgress().done }} / {{ runProgress().total }}</b>
+        </div>
+        <div class="progress">
+          <span
+            [style.width.%]="
+              runProgress().total > 0 ? (runProgress().done / runProgress().total) * 100 : 0
+            "
+          ></span>
+        </div>
+      </div>
+    }
+
+    <p class="hint" style="margin-top: 0.75rem; margin-bottom: 0">
+      Los descuentos marcados como <b>todos los periodos</b> se conservan para futuros meses. Los
+      ajustes de <b>solo este periodo</b> (como cobrar 2 periodos o descuento puntual) se aplican una
+      sola vez.
     </p>
 
     <ng-container modalFooter>
-      <button type="button" class="btn btn-outline" (click)="closeModals()">Cancelar</button>
-      <button appRipple type="button" class="btn btn-accent" [disabled]="running()" (click)="runBilling()">
+      <button
+        type="button"
+        class="btn btn-outline"
+        [disabled]="running() || savingRule()"
+        (click)="closeModals()"
+      >
+        Cancelar
+      </button>
+      <button
+        appRipple
+        type="button"
+        class="btn btn-accent"
+        [disabled]="running() || savingRule() || !!adjustingPreview() || runSummary().hasInvalid"
+        (click)="runBilling()"
+      >
         @if (running()) {
           <i class="fas fa-circle-notch" style="animation: spinSlow 1s linear infinite"></i>
           Procesando…
         } @else {
-          <i class="fas fa-bolt"></i> Ejecutar corrida
+          <i class="fas fa-bolt"></i>
+          Ejecutar corrida
+          @if (runSummary().pendingCount > 0) {
+            ({{ runSummary().pendingCount }} · {{ cop(runSummary().estimatedTotal) }})
+          }
         }
       </button>
     </ng-container>
@@ -317,13 +849,22 @@
     <form [formGroup]="form" (ngSubmit)="save()" id="invoice-form">
       <div class="form-group">
         <label for="i-client">Cliente</label>
-        <select id="i-client" class="form-control" formControlName="clientId">
+        <select
+          id="i-client"
+          class="form-control"
+          formControlName="clientId"
+          (change)="onClientChange($any($event.target).value)"
+        >
           @for (client of clients.value(); track client.id) {
             <option [value]="client.id">{{ client.fullName }} — {{ client.document }}</option>
           }
         </select>
         @if (clients.value().length === 0) {
           <div class="field-error">No hay clientes cargados. Crealos primero en CRM.</div>
+        } @else if (manualClientRecurringNote(); as note) {
+          <div class="hint" style="color: var(--primary); font-weight: 600">
+            <i class="fas fa-repeat"></i> Tarifa recurrente activa: {{ note }}
+          </div>
         }
       </div>
 
