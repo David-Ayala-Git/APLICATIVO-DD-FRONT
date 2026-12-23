@@ -1517,28 +1517,56 @@
       <div class="form-row">
         <div class="form-group">
           <label for="fl-from">Nodo origen</label>
+          <div class="topbar-search" style="width: 100%; margin-bottom: 0.4rem">
+            <i class="fas fa-search"></i>
+            <input
+              type="text"
+              placeholder="Filtrar origen por nombre…"
+              [value]="linkFromSearch()"
+              (input)="onLinkFromSearchChange($any($event.target).value)"
+              aria-label="Filtrar nodo origen por nombre"
+            />
+          </div>
           <select
             id="fl-from"
             class="form-control"
             formControlName="fromNodeId"
             (change)="onLinkFromChange($any($event.target).value)"
           >
-            @for (node of (editingLink() ? nodes.value() : zoneNodes()); track node.id) {
-              <option [value]="node.id">{{ node.name }} ({{ uiTypeLabel(nodeKind(node)).text }})</option>
+            @if (filteredLinkFromNodes().length === 0) {
+              <option value="" disabled>Sin nodos que coincidan</option>
+            } @else {
+              @for (node of filteredLinkFromNodes(); track node.id) {
+                <option [value]="node.id">{{ node.name }} ({{ uiTypeLabel(nodeKind(node)).text }})</option>
+              }
             }
           </select>
         </div>
 
         <div class="form-group">
           <label for="fl-to">Nodo destino</label>
+          <div class="topbar-search" style="width: 100%; margin-bottom: 0.4rem">
+            <i class="fas fa-search"></i>
+            <input
+              type="text"
+              placeholder="Filtrar destino por nombre…"
+              [value]="linkToSearch()"
+              (input)="onLinkToSearchChange($any($event.target).value)"
+              aria-label="Filtrar nodo destino por nombre"
+            />
+          </div>
           <select
             id="fl-to"
             class="form-control"
             formControlName="toNodeId"
             (change)="onLinkToChange($any($event.target).value)"
           >
-            @for (node of (editingLink() ? nodes.value() : zoneNodes()); track node.id) {
-              <option [value]="node.id">{{ node.name }} ({{ uiTypeLabel(nodeKind(node)).text }})</option>
+            @if (filteredLinkToNodes().length === 0) {
+              <option value="" disabled>Sin nodos que coincidan</option>
+            } @else {
+              @for (node of filteredLinkToNodes(); track node.id) {
+                <option [value]="node.id">{{ node.name }} ({{ uiTypeLabel(nodeKind(node)).text }})</option>
+              }
             }
           </select>
         </div>
@@ -2420,30 +2448,62 @@
       <div class="form-row">
         <div class="form-group">
           <label for="los-tower">Torre</label>
+          <div class="topbar-search" style="width: 100%; margin-bottom: 0.4rem">
+            <i class="fas fa-search"></i>
+            <input
+              type="text"
+              placeholder="Filtrar torre por nombre…"
+              [value]="losTowerSearch()"
+              (input)="onLosTowerSearchChange($any($event.target).value)"
+              aria-label="Filtrar torre por nombre"
+            />
+          </div>
           <select
             id="los-tower"
             class="form-control"
             formControlName="towerId"
             (change)="onLosTowerChange($any($event.target).value)"
           >
-            @for (tower of (editingLos() ? allTowers() : zoneTowers()); track tower.id) {
-              <option [value]="tower.id">{{ tower.name }} ({{ nodeZoneName(tower.id) }})</option>
+            @if (filteredLosTowers().length === 0) {
+              <option value="" disabled>Sin torres que coincidan</option>
+            } @else {
+              @for (tower of filteredLosTowers(); track tower.id) {
+                <option [value]="tower.id">{{ tower.name }} ({{ nodeZoneName(tower.id) }})</option>
+              }
             }
           </select>
         </div>
 
         <div class="form-group">
-          <label for="los-antenna">Antena</label>
+          <label for="los-antenna">
+            Antena
+            <span class="cell-sub" style="font-weight: 500">({{ filteredLosAntennas().length }} disponibles)</span>
+          </label>
+          <div class="topbar-search" style="width: 100%; margin-bottom: 0.4rem">
+            <i class="fas fa-search"></i>
+            <input
+              type="text"
+              placeholder="Filtrar antena por nombre…"
+              [value]="losAntennaSearch()"
+              (input)="onLosAntennaSearchChange($any($event.target).value)"
+              aria-label="Filtrar antena por nombre"
+            />
+          </div>
           <select
             id="los-antenna"
             class="form-control"
             formControlName="antennaId"
             (change)="onLosAntennaChange($any($event.target).value)"
           >
-            @for (ant of (editingLos() ? allAntennas() : zoneAntennas()); track ant.id) {
-              <option [value]="ant.id">{{ ant.name }} ({{ nodeZoneName(ant.id) }})</option>
+            @if (filteredLosAntennas().length === 0) {
+              <option value="" disabled>Sin antenas disponibles con ese filtro</option>
+            } @else {
+              @for (ant of filteredLosAntennas(); track ant.id) {
+                <option [value]="ant.id">{{ ant.name }} ({{ nodeZoneName(ant.id) }})</option>
+              }
             }
           </select>
+          <div class="hint">Solo se muestran antenas sin linea de vista previa.</div>
         </div>
       </div>
 

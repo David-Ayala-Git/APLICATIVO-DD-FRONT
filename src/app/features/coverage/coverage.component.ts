@@ -332,11 +332,15 @@ export class CoverageComponent {
   protected readonly draftFromNodeId = signal('');
   protected readonly draftToNodeId = signal('');
   protected readonly draftFiberColor = signal('#06b6d4');
+  protected readonly linkFromSearch = signal('');
+  protected readonly linkToSearch = signal('');
 
   // Modal y filtros de Linea de vista (Torre <-> Antena)
   protected readonly losModalOpen = signal(false);
   protected readonly editingLos = signal<FiberLink | null>(null);
   protected readonly losSearch = signal('');
+  protected readonly losTowerSearch = signal('');
+  protected readonly losAntennaSearch = signal('');
   protected readonly losTowerId = signal('');
   protected readonly losAntennaId = signal('');
   protected readonly losColor = signal('#38bdf8');
@@ -637,6 +641,78 @@ export class CoverageComponent {
   protected readonly allAntennas = computed(() =>
     this.nodes.value().filter((n) => this.nodeKind(n) === 'ANTENNA'),
   );
+
+  /** IDs de nodos que ya pertenecen a una Linea de vista (excluyendo la que se esta editando). */
+  protected readonly connectedLosNodeIds = computed(() => {
+    const editingId = this.editingLos()?.id ?? null;
+    const used = new Set<string>();
+    for (const link of this.fiberLinks.value()) {
+      if (!this.isLineOfSight(link)) {
+        continue;
+      }
+      if (editingId && link.id === editingId) {
+        continue;
+      }
+      used.add(link.fromNodeId);
+      used.add(link.toNodeId);
+    }
+    return used;
+  });
+
+  /** Antenas disponibles para Linea de vista (sin conexion directa previa). */
+  protected readonly availableLosAntennas = computed(() => {
+    const base = this.editingLos() ? this.allAntennas() : this.zoneAntennas();
+    const used = this.connectedLosNodeIds();
+    return base.filter((a) => !used.has(a.id));
+  });
+
+  protected readonly filteredLosTowers = computed(() => {
+    const base = this.editingLos() ? this.allTowers() : this.zoneTowers();
+    const term = normalize(this.losTowerSearch());
+    if (!term) {
+      return base;
+    }
+    return base.filter((t) =>
+      [t.name, this.nodeZoneName(t.id)].map((v) => normalize(v)).some((v) => v.includes(term)),
+    );
+  });
+
+  protected readonly filteredLosAntennas = computed(() => {
+    const base = this.availableLosAntennas();
+    const term = normalize(this.losAntennaSearch());
+    if (!term) {
+      return base;
+    }
+    return base.filter((a) =>
+      [a.name, this.nodeZoneName(a.id)].map((v) => normalize(v)).some((v) => v.includes(term)),
+    );
+  });
+
+  protected readonly filteredLinkFromNodes = computed(() => {
+    const base = this.editingLink() ? this.nodes.value() : this.zoneNodes();
+    const term = normalize(this.linkFromSearch());
+    if (!term) {
+      return base;
+    }
+    return base.filter((n) =>
+      [n.name, this.uiTypeLabel(this.nodeKind(n)).text, this.nodeZoneName(n.id)]
+        .map((v) => normalize(v))
+        .some((v) => v.includes(term)),
+    );
+  });
+
+  protected readonly filteredLinkToNodes = computed(() => {
+    const base = this.editingLink() ? this.nodes.value() : this.zoneNodes();
+    const term = normalize(this.linkToSearch());
+    if (!term) {
+      return base;
+    }
+    return base.filter((n) =>
+      [n.name, this.uiTypeLabel(this.nodeKind(n)).text, this.nodeZoneName(n.id)]
+        .map((v) => normalize(v))
+        .some((v) => v.includes(term)),
+    );
+  });
 
   protected readonly losDraftDistanceMeters = computed(() => {
     const tower = this.nodesById().get(this.losTowerId());
@@ -1654,6 +1730,8 @@ export class CoverageComponent {
       return;
     }
     this.editingLink.set(null);
+    this.linkFromSearch.set('');
+    this.linkToSearch.set('');
     if (!keepDraft) {
       const fromId = all[0].id;
       const toId = all[1].id;
@@ -1678,6 +1756,8 @@ export class CoverageComponent {
   protected openEditLink(link: FiberLink): void {
     const strands = this.linkStrandCount(link.id);
     this.editingLink.set(link);
+    this.linkFromSearch.set('');
+    this.linkToSearch.set('');
     this.draftFromNodeId.set(link.fromNodeId);
     this.draftToNodeId.set(link.toNodeId);
     this.draftFiberColor.set(link.color);
@@ -1795,6 +1875,28 @@ export class CoverageComponent {
     this.draftToNodeId.set(nodeId);
   }
 
+  protected onLinkFromSearchChange(value: string): void {
+    this.linkFromSearch.set(value);
+    const matches = this.filteredLinkFromNodes();
+    const current = this.linkForm.controls.fromNodeId.value;
+    if (!matches.some((n) => n.id === current)) {
+      const nextId = matches[0]?.id ?? '';
+      this.linkForm.controls.fromNodeId.setValue(nextId);
+      this.draftFromNodeId.set(nextId);
+    }
+  }
+
+  protected onLinkToSearchChange(value: string): void {
+    this.linkToSearch.set(value);
+    const matches = this.filteredLinkToNodes();
+    const current = this.linkForm.controls.toNodeId.value;
+    if (!matches.some((n) => n.id === current)) {
+      const nextId = matches[0]?.id ?? '';
+      this.linkForm.controls.toNodeId.setValue(nextId);
+      this.draftToNodeId.set(nextId);
+    }
+  }
+
   protected onFiberTypeChange(type: FiberType): void {
     const color = FIBER_META[type].color;
     this.linkForm.controls.color.setValue(color);
@@ -1869,21 +1971,30 @@ export class CoverageComponent {
       return;
     }
     const towers = this.zoneTowers();
-    const antennas = this.zoneAntennas();
-    if (towers.length === 0 || antennas.length === 0) {
-      this.toast.error(
-        'Registra al menos un nodo tipo Torre y uno tipo Antena en esta zona para trazar una linea de vista.',
-      );
+    const allZoneAntennas = this.zoneAntennas();
+    if (towers.length === 0) {
+      this.toast.error('Registra al menos un nodo tipo Torre en esta zona para trazar una linea de vista.');
+      return;
+    }
+    if (allZoneAntennas.length === 0) {
+      this.toast.error('Registra al menos un nodo tipo Antena en esta zona para trazar una linea de vista.');
       return;
     }
     this.editingLos.set(null);
+    const availableAntennas = this.availableLosAntennas();
+    if (availableAntennas.length === 0) {
+      this.toast.info('Todas las antenas de esta zona ya tienen una linea de vista conectada.');
+      return;
+    }
+    this.losTowerSearch.set('');
+    this.losAntennaSearch.set('');
     this.losTowerId.set(towers[0].id);
-    this.losAntennaId.set(antennas[0].id);
+    this.losAntennaId.set(availableAntennas[0].id);
     this.losColor.set('#38bdf8');
     this.losForm.reset({
       name: '',
       towerId: towers[0].id,
-      antennaId: antennas[0].id,
+      antennaId: availableAntennas[0].id,
       color: '#38bdf8',
       notes: '',
     });
@@ -1904,6 +2015,8 @@ export class CoverageComponent {
     const notes = this.linkMetaOf(link.id)?.notes ?? '';
 
     this.editingLos.set(link);
+    this.losTowerSearch.set('');
+    this.losAntennaSearch.set('');
     this.losTowerId.set(towerId);
     this.losAntennaId.set(antennaId);
     this.losColor.set(color);
@@ -1923,6 +2036,28 @@ export class CoverageComponent {
 
   protected onLosAntennaChange(nodeId: string): void {
     this.losAntennaId.set(nodeId);
+  }
+
+  protected onLosTowerSearchChange(value: string): void {
+    this.losTowerSearch.set(value);
+    const matches = this.filteredLosTowers();
+    const current = this.losForm.controls.towerId.value;
+    if (!matches.some((t) => t.id === current)) {
+      const nextId = matches[0]?.id ?? '';
+      this.losForm.controls.towerId.setValue(nextId);
+      this.losTowerId.set(nextId);
+    }
+  }
+
+  protected onLosAntennaSearchChange(value: string): void {
+    this.losAntennaSearch.set(value);
+    const matches = this.filteredLosAntennas();
+    const current = this.losForm.controls.antennaId.value;
+    if (!matches.some((a) => a.id === current)) {
+      const nextId = matches[0]?.id ?? '';
+      this.losForm.controls.antennaId.setValue(nextId);
+      this.losAntennaId.set(nextId);
+    }
   }
 
   protected setLosColor(color: string): void {
