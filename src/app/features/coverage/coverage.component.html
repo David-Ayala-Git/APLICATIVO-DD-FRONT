@@ -27,6 +27,17 @@
       <button
         appRipple
         type="button"
+        class="btn btn-outline btn-sm"
+        style="border-color: rgba(56, 189, 248, 0.55); color: #0284c7"
+        [disabled]="zoneNodes().length < 2"
+        title="Trazar linea de vista azul claro entre una Torre y una Antena"
+        (click)="openCreateLos()"
+      >
+        <i class="fas fa-wifi"></i> Linea de vista
+      </button>
+      <button
+        appRipple
+        type="button"
         class="btn btn-accent btn-sm"
         [disabled]="zoneNodes().length < 2"
         title="Conectar dos nodos con un trazado de fibra optica"
@@ -113,6 +124,16 @@
               <button
                 appRipple
                 type="button"
+                class="btn btn-outline btn-sm"
+                style="border-color: rgba(56, 189, 248, 0.55); color: #0284c7"
+                [disabled]="zoneNodes().length < 2"
+                (click)="openCreateLos()"
+              >
+                <i class="fas fa-wifi"></i> Linea de vista
+              </button>
+              <button
+                appRipple
+                type="button"
                 class="btn btn-accent btn-sm"
                 [disabled]="zoneNodes().length < 2"
                 (click)="openCreateLink()"
@@ -130,6 +151,11 @@
           @if (zoneFiberLinks().length > 0) {
             <span class="badge badge-violet">
               <i class="fas fa-bezier-curve"></i> {{ zoneFiberLinks().length }} fibra(s) · {{ formatDistance(totalFiberMeters()) }}
+            </span>
+          }
+          @if (zoneLosLinks().length > 0) {
+            <span class="badge badge-info">
+              <i class="fas fa-wifi"></i> {{ zoneLosLinks().length }} linea(s) de vista
             </span>
           }
           @if (!mapFullPage()) {
@@ -571,13 +597,168 @@
         <span class="badge" [class.badge-violet]="activeTableTab() === 'links'" [class.badge-gray]="activeTableTab() !== 'links'">
           {{ filteredLinks().length }}
         </span>
-        @if (fiberLinks.value().length > 0) {
+        @if (zoneFiberLinks().length > 0) {
           <span class="coverage-tab-meta mono">{{ formatDistance(totalFiberMeters()) }}</span>
         }
       </button>
+
+      <button
+        type="button"
+        role="tab"
+        class="coverage-tab"
+        [class.is-active]="activeTableTab() === 'los'"
+        [attr.aria-selected]="activeTableTab() === 'los'"
+        (click)="activeTableTab.set('los')"
+      >
+        <i class="fas fa-wifi"></i>
+        <span>Lineas de vista</span>
+        <span class="badge" [class.badge-info]="activeTableTab() === 'los'" [class.badge-gray]="activeTableTab() !== 'los'">
+          {{ filteredLosLinks().length }}
+        </span>
+      </button>
     </div>
 
-    @if (activeTableTab() === 'links') {
+    @if (activeTableTab() === 'los') {
+      <div class="card-header">
+        <div>
+          <h3>Lineas de vista (Torre &harr; Antena)</h3>
+          <div class="sub">
+            Radioenlaces directos en azul claro entre nodos tipo Torre y nodos tipo Antena
+          </div>
+        </div>
+        <div class="row-wrap">
+          <div class="topbar-search" style="max-width: 230px">
+            <i class="fas fa-search"></i>
+            <input
+              placeholder="Buscar enlace, torre o antena…"
+              [value]="losSearch()"
+              (input)="losSearch.set($any($event.target).value)"
+              aria-label="Buscar linea de vista"
+            />
+          </div>
+          @if (canFiberLinks()) {
+            <button
+              appRipple
+              type="button"
+              class="btn btn-accent btn-sm"
+              [disabled]="zoneNodes().length < 2"
+              (click)="openCreateLos()"
+            >
+              <i class="fas fa-plus"></i> Nueva linea de vista
+            </button>
+          }
+        </div>
+      </div>
+
+      <app-async-state
+        [loading]="fiberLinks.loading()"
+        [error]="fiberLinks.error()"
+        [empty]="filteredLosLinks().length === 0"
+        emptyIcon="fas fa-wifi"
+        emptyTitle="Sin lineas de vista registradas"
+        emptyText="Conecta un nodo tipo Torre con una Antena para trazar su linea de vista en azul claro sobre el mapa."
+        (retry)="fiberLinks.reload()"
+      />
+
+      @if (!fiberLinks.loading() && !fiberLinks.error() && filteredLosLinks().length > 0) {
+        <div class="table-wrap">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Enlace</th>
+                <th>Conexion (Torre &harr; Antena)</th>
+                <th>Distancia directa</th>
+                <th>Notas</th>
+                <th>Creado</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (los of losPager.items(); track los.id) {
+                <tr>
+                  <td class="cell-main">
+                    <button
+                      type="button"
+                      class="coverage-detail-trigger"
+                      title="Ver informacion detallada de esta linea de vista"
+                      (click)="openLinkDetail(los)"
+                    >
+                      <span
+                        style="
+                          display: inline-block;
+                          width: 11px;
+                          height: 11px;
+                          border-radius: 50%;
+                          flex-shrink: 0;
+                        "
+                        [style.background]="los.color || '#38bdf8'"
+                      ></span>
+                      <span>{{ los.name || (nodeName(los.fromNodeId) + ' ↔ ' + nodeName(los.toNodeId)) }}</span>
+                    </button>
+                  </td>
+                  <td>
+                    <span class="cell-main">{{ nodeName(los.fromNodeId) }}</span>
+                    <i class="fas fa-arrows-left-right" style="margin: 0 0.4rem; color: #38bdf8; font-size: 0.72rem"></i>
+                    <span class="cell-main">{{ nodeName(los.toNodeId) }}</span>
+                  </td>
+                  <td>
+                    <span class="badge badge-info mono">{{ formatDistance(linkDistanceMeters(los)) }}</span>
+                  </td>
+                  <td>
+                    @if (linkMetaOf(los.id)?.notes; as lNotes) {
+                      <div class="fiber-fusion-preview" style="margin-top: 0" [title]="lNotes">{{ lNotes }}</div>
+                    } @else {
+                      <span class="cell-sub">—</span>
+                    }
+                  </td>
+                  <td class="cell-sub">{{ los.createdAt | date: 'dd/MM/yyyy' }}</td>
+                  <td class="actions">
+                    <button
+                      type="button"
+                      class="btn btn-ghost btn-icon"
+                      title="Ver detallado"
+                      (click)="openLinkDetail(los)"
+                    >
+                      <i class="fas fa-eye"></i>
+                    </button>
+                    @if (leafletReady()) {
+                      <button
+                        type="button"
+                        class="btn btn-ghost btn-icon"
+                        title="Ver linea de vista en el mapa"
+                        (click)="focusLink(los)"
+                      >
+                        <i class="fas fa-location-crosshairs"></i>
+                      </button>
+                    }
+                    @if (canFiberLinks()) {
+                      <button
+                        type="button"
+                        class="btn btn-ghost btn-icon"
+                        title="Editar linea de vista"
+                        (click)="openEditLos(los)"
+                      >
+                        <i class="fas fa-pen"></i>
+                      </button>
+                      <button
+                        type="button"
+                        class="btn btn-ghost btn-icon"
+                        style="color: var(--danger)"
+                        title="Eliminar linea de vista"
+                        (click)="confirmDeleteLink(los)"
+                      >
+                        <i class="fas fa-trash"></i>
+                      </button>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+        <app-table-pager [pager]="losPager" />
+      }
+    } @else if (activeTableTab() === 'links') {
       <div class="card-header">
         <div>
           <h3>Trazados de fibra optica</h3>
@@ -1666,13 +1847,16 @@
   </app-modal>
 }
 
-<!-- Modal eliminar trazado de fibra -->
+<!-- Modal eliminar trazado de fibra / linea de vista -->
 @if (deletingLink(); as target) {
-  <app-modal title="Eliminar trazado de fibra optica" (close)="close()">
+  <app-modal
+    [title]="isLineOfSight(target) ? 'Eliminar linea de vista' : 'Eliminar trazado de fibra optica'"
+    (close)="close()"
+  >
     <div class="alert alert-danger">
       <i class="fas fa-triangle-exclamation"></i>
       <span>
-        Vas a eliminar la conexion de fibra
+        Vas a eliminar {{ isLineOfSight(target) ? 'la linea de vista' : 'la conexion de fibra' }}
         <b>{{ target.name || (nodeName(target.fromNodeId) + ' → ' + nodeName(target.toNodeId)) }}</b>.
         Esta accion no se puede deshacer.
       </span>
@@ -1685,7 +1869,7 @@
           <i class="fas fa-circle-notch" style="animation: spinSlow 1s linear infinite"></i>
           Eliminando…
         } @else {
-          <i class="fas fa-trash"></i> Eliminar trazado
+          <i class="fas fa-trash"></i> {{ isLineOfSight(target) ? 'Eliminar linea de vista' : 'Eliminar trazado' }}
         }
       </button>
     </ng-container>
@@ -1943,10 +2127,10 @@
 
     <div class="coverage-detail-card" style="margin-top: 0.75rem">
       <div class="coverage-detail-card-title">
-        <i class="fas fa-bezier-curve"></i> Trazados de fibra conectados ({{ detailNodeLinks().length }})
+        <i class="fas fa-bezier-curve"></i> Conexiones asociadas ({{ detailNodeLinks().length }})
       </div>
       @if (detailNodeLinks().length === 0) {
-        <div class="cell-sub">Este nodo todavia no tiene trazados de fibra conectados.</div>
+        <div class="cell-sub">Este nodo todavia no tiene trazados de fibra ni lineas de vista conectadas.</div>
       } @else {
         <div class="coverage-detail-list">
           @for (connLink of detailNodeLinks(); track connLink.id) {
@@ -1969,10 +2153,16 @@
                   · {{ formatDistance(linkDistanceMeters(connLink)) }}
                 </div>
               </div>
-              <span class="badge {{ fiberMeta(connLink.fiberType).badge }}">
-                {{ fiberMeta(connLink.fiberType).text }}
-              </span>
-              <span class="badge badge-gray mono">{{ linkStrandCount(connLink.id) }} Hilos</span>
+              @if (isLineOfSight(connLink)) {
+                <span class="badge badge-info">
+                  <i class="fas fa-wifi"></i> Linea de vista
+                </span>
+              } @else {
+                <span class="badge {{ fiberMeta(connLink.fiberType).badge }}">
+                  {{ fiberMeta(connLink.fiberType).text }}
+                </span>
+                <span class="badge badge-gray mono">{{ linkStrandCount(connLink.id) }} Hilos</span>
+              }
               <i class="fas fa-chevron-right" style="color: var(--text-muted); font-size: 0.72rem"></i>
             </button>
           }
@@ -2001,36 +2191,50 @@
   </app-modal>
 }
 
-<!-- Modal vista detallada de trazado de fibra optica -->
+<!-- Modal vista detallada de trazado de fibra optica o linea de vista -->
 @if (detailLink(); as dLink) {
-  <app-modal title="Detalle del trazado de fibra optica" wide (close)="close()">
+  <app-modal
+    [title]="isLineOfSight(dLink) ? 'Detalle de linea de vista' : 'Detalle del trazado de fibra optica'"
+    wide
+    (close)="close()"
+  >
     <div class="coverage-detail-hero">
       <div class="coverage-detail-visual">
         <div
           class="coverage-detail-ico"
-          [style.background]="dLink.color + '22'"
-          [style.color]="dLink.color"
-          [style.border]="'2px solid ' + dLink.color"
+          [style.background]="(dLink.color || '#38bdf8') + '22'"
+          [style.color]="dLink.color || '#38bdf8'"
+          [style.border]="'2px solid ' + (dLink.color || '#38bdf8')"
         >
-          <i class="fas fa-bezier-curve"></i>
+          <i class="{{ isLineOfSight(dLink) ? 'fas fa-wifi' : 'fas fa-bezier-curve' }}"></i>
         </div>
       </div>
 
       <div class="coverage-detail-meta">
         <div class="coverage-detail-title">
-          {{ dLink.name || (nodeName(dLink.fromNodeId) + ' → ' + nodeName(dLink.toNodeId)) }}
+          {{ dLink.name || (nodeName(dLink.fromNodeId) + (isLineOfSight(dLink) ? ' ↔ ' : ' → ') + nodeName(dLink.toNodeId)) }}
         </div>
         <div class="row-wrap" style="gap: 0.4rem; margin-top: 0.3rem">
-          <span class="badge {{ fiberMeta(dLink.fiberType).badge }}">
-            {{ fiberMeta(dLink.fiberType).text }}
-          </span>
-          <span class="badge badge-violet mono">{{ linkStrandCount(dLink.id) }} Hilos</span>
+          @if (isLineOfSight(dLink)) {
+            <span class="badge badge-info">
+              <i class="fas fa-wifi"></i> Linea de vista (Torre &harr; Antena)
+            </span>
+          } @else {
+            <span class="badge {{ fiberMeta(dLink.fiberType).badge }}">
+              {{ fiberMeta(dLink.fiberType).text }}
+            </span>
+            <span class="badge badge-violet mono">{{ linkStrandCount(dLink.id) }} Hilos</span>
+          }
           <span class="badge badge-gray mono">{{ formatDistance(linkDistanceMeters(dLink)) }}</span>
         </div>
         <div class="coverage-detail-coords">
           <span>
             <i class="fas fa-route"></i>
-            {{ dLink.waypoints.length === 0 ? 'Linea directa' : (dLink.waypoints.length + ' vertice(s) intermedio(s)') }}
+            @if (isLineOfSight(dLink)) {
+              Radioenlace directo en linea de vista
+            } @else {
+              {{ dLink.waypoints.length === 0 ? 'Linea directa' : (dLink.waypoints.length + ' vertice(s) intermedio(s)') }}
+            }
           </span>
           <span><i class="fas fa-calendar"></i> Creado el {{ dLink.createdAt | date: 'dd/MM/yyyy' }}</span>
         </div>
@@ -2040,7 +2244,9 @@
     <div class="coverage-detail-endpoints">
       @if (detailLinkFromNode(); as fNode) {
         <button type="button" class="coverage-detail-endpoint" (click)="openNodeDetail(fNode)">
-          <div class="coverage-detail-endpoint-lbl">Nodo origen</div>
+          <div class="coverage-detail-endpoint-lbl">
+            {{ isLineOfSight(dLink) ? uiTypeLabel(nodeKind(fNode)).text : 'Nodo origen' }}
+          </div>
           <div class="coverage-node-cell" style="margin-top: 0.3rem">
             @if (nodeImage(nodeKind(fNode)); as fImg) {
               <img [src]="fImg" [alt]="uiTypeLabel(nodeKind(fNode)).text" class="coverage-node-table-thumb" />
@@ -2064,14 +2270,19 @@
       }
 
       <div class="coverage-detail-bridge">
-        <span class="coverage-detail-bridge-line" [style.background]="dLink.color"></span>
+        <span class="coverage-detail-bridge-line" [style.background]="dLink.color || '#38bdf8'"></span>
         <span class="badge badge-gray mono">{{ formatDistance(linkDistanceMeters(dLink)) }}</span>
-        <i class="fas fa-arrow-right" [style.color]="dLink.color"></i>
+        <i
+          class="{{ isLineOfSight(dLink) ? 'fas fa-arrows-left-right' : 'fas fa-arrow-right' }}"
+          [style.color]="dLink.color || '#38bdf8'"
+        ></i>
       </div>
 
       @if (detailLinkToNode(); as tNode) {
         <button type="button" class="coverage-detail-endpoint" (click)="openNodeDetail(tNode)">
-          <div class="coverage-detail-endpoint-lbl">Nodo destino</div>
+          <div class="coverage-detail-endpoint-lbl">
+            {{ isLineOfSight(dLink) ? uiTypeLabel(nodeKind(tNode)).text : 'Nodo destino' }}
+          </div>
           <div class="coverage-node-cell" style="margin-top: 0.3rem">
             @if (nodeImage(nodeKind(tNode)); as tImg) {
               <img [src]="tImg" [alt]="uiTypeLabel(nodeKind(tNode)).text" class="coverage-node-table-thumb" />
@@ -2095,51 +2306,66 @@
       }
     </div>
 
-    <div class="coverage-detail-card" style="margin-top: 0.75rem">
-      <div class="coverage-detail-card-title">
-        <i class="fas fa-palette"></i> Codigo de colores TIA-598 del cable ({{ linkStrandCount(dLink.id) }} Hilos · {{ detailLinkTubeGroups().length }} {{ detailLinkTubeGroups().length === 1 ? 'tubo' : 'tubos' }})
-      </div>
-      <div class="coverage-detail-tubes">
-        @for (group of detailLinkTubeGroups(); track group.tubeNumber) {
-          <div class="coverage-detail-tube-row">
-            @if (detailLinkTubeGroups().length > 1) {
-              <div class="coverage-detail-tube-tag">
-                <span
-                  class="fiber-strand-dot"
-                  [style.background]="group.tubeColor.hex"
-                  [style.border-color]="group.tubeColor.borderHex ?? group.tubeColor.hex"
-                ></span>
-                <b>Tubo {{ group.tubeNumber }} ({{ group.tubeColor.name }})</b>
-              </div>
-            }
-            <div class="coverage-detail-strands-row">
-              @for (s of group.strands; track s.strandNumber) {
-                <span
-                  class="coverage-detail-strand-pill"
-                  [class.is-fused]="detailLinkFusedStrands().has(s.strandNumber)"
-                  [title]="
-                    detailLinkFusedStrands().has(s.strandNumber)
-                      ? s.label + ' — Fusionado en ' + detailLinkFusedStrands().get(s.strandNumber)
-                      : s.label
-                  "
-                >
-                  <span
-                    class="fiber-strand-dot"
-                    [style.background]="s.strandColor.hex"
-                    [style.border-color]="s.strandColor.borderHex ?? s.strandColor.hex"
-                  ></span>
-                  <span class="mono">#{{ s.strandNumber }}</span>
-                  <span>{{ s.strandColor.name }}</span>
-                  @if (detailLinkFusedStrands().get(s.strandNumber); as napOwner) {
-                    <span class="badge badge-violet" style="font-size: 0.62rem; padding: 0.05rem 0.35rem">{{ napOwner }}</span>
-                  }
-                </span>
-              }
-            </div>
+    @if (isLineOfSight(dLink)) {
+      <div class="coverage-detail-card" style="margin-top: 0.75rem">
+        <div class="coverage-detail-card-title">
+          <i class="fas fa-tower-broadcast"></i> Detalles del radioenlace
+        </div>
+        @if (linkMetaOf(dLink.id)?.notes; as losNotes) {
+          <div class="coverage-detail-notes">{{ losNotes }}</div>
+        } @else {
+          <div class="cell-sub">
+            Sin notas tecnicas registradas. Pulsa <b>Editar enlace</b> para documentar frecuencia, canal o nivel de senal.
           </div>
         }
       </div>
-    </div>
+    } @else {
+      <div class="coverage-detail-card" style="margin-top: 0.75rem">
+        <div class="coverage-detail-card-title">
+          <i class="fas fa-palette"></i> Codigo de colores TIA-598 del cable ({{ linkStrandCount(dLink.id) }} Hilos · {{ detailLinkTubeGroups().length }} {{ detailLinkTubeGroups().length === 1 ? 'tubo' : 'tubos' }})
+        </div>
+        <div class="coverage-detail-tubes">
+          @for (group of detailLinkTubeGroups(); track group.tubeNumber) {
+            <div class="coverage-detail-tube-row">
+              @if (detailLinkTubeGroups().length > 1) {
+                <div class="coverage-detail-tube-tag">
+                  <span
+                    class="fiber-strand-dot"
+                    [style.background]="group.tubeColor.hex"
+                    [style.border-color]="group.tubeColor.borderHex ?? group.tubeColor.hex"
+                  ></span>
+                  <b>Tubo {{ group.tubeNumber }} ({{ group.tubeColor.name }})</b>
+                </div>
+              }
+              <div class="coverage-detail-strands-row">
+                @for (s of group.strands; track s.strandNumber) {
+                  <span
+                    class="coverage-detail-strand-pill"
+                    [class.is-fused]="detailLinkFusedStrands().has(s.strandNumber)"
+                    [title]="
+                      detailLinkFusedStrands().has(s.strandNumber)
+                        ? s.label + ' — Fusionado en ' + detailLinkFusedStrands().get(s.strandNumber)
+                        : s.label
+                    "
+                  >
+                    <span
+                      class="fiber-strand-dot"
+                      [style.background]="s.strandColor.hex"
+                      [style.border-color]="s.strandColor.borderHex ?? s.strandColor.hex"
+                    ></span>
+                    <span class="mono">#{{ s.strandNumber }}</span>
+                    <span>{{ s.strandColor.name }}</span>
+                    @if (detailLinkFusedStrands().get(s.strandNumber); as napOwner) {
+                      <span class="badge badge-violet" style="font-size: 0.62rem; padding: 0.05rem 0.35rem">{{ napOwner }}</span>
+                    }
+                  </span>
+                }
+              </div>
+            </div>
+          }
+        </div>
+      </div>
+    }
 
     <ng-container modalFooter>
       <button type="button" class="btn btn-outline" (click)="close()">Cerrar</button>
@@ -2148,16 +2374,136 @@
           <i class="fas fa-location-crosshairs"></i> Ver en mapa
         </button>
       }
-      @if (canFiberLinks() && leafletReady()) {
+      @if (canFiberLinks() && leafletReady() && !isLineOfSight(dLink)) {
         <button type="button" class="btn btn-accent" (click)="adjustLinkFromDetail(dLink)">
           <i class="fas fa-bezier-curve"></i> Ajustar ruta
         </button>
       }
       @if (canFiberLinks()) {
         <button appRipple type="button" class="btn btn-grad" (click)="openEditLinkFromDetail(dLink)">
-          <i class="fas fa-pen"></i> Editar trazado
+          <i class="fas fa-pen"></i> {{ isLineOfSight(dLink) ? 'Editar enlace' : 'Editar trazado' }}
         </button>
       }
+    </ng-container>
+  </app-modal>
+}
+
+<!-- Modal crear / editar linea de vista (Torre <-> Antena) -->
+@if (losModalOpen()) {
+  <app-modal
+    [title]="editingLos() ? 'Editar linea de vista' : 'Conectar linea de vista (Torre ↔ Antena)'"
+    (close)="close()"
+  >
+    <form [formGroup]="losForm" (ngSubmit)="saveLos()" id="los-form">
+      <div class="coverage-modal-preview">
+        <img src="node-tower.svg" alt="Torre" />
+        <i class="fas fa-arrows-left-right" style="color: #38bdf8; font-size: 1.15rem"></i>
+        <img src="node-antenna.svg" alt="Antena" />
+        <div>
+          <div class="cell-main">Enlace inalambrico de linea de vista</div>
+          <div class="cell-sub">
+            Traza una linea directa azul claro sobre el mapa indicando la conexion entre una Torre y una Antena.
+          </div>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="los-name">Nombre del enlace (opcional)</label>
+        <input
+          id="los-name"
+          class="form-control"
+          formControlName="name"
+          placeholder="Ej. Enlace 5.8GHz Torre Mirador → Antena Vereda"
+        />
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label for="los-tower">Torre</label>
+          <select
+            id="los-tower"
+            class="form-control"
+            formControlName="towerId"
+            (change)="onLosTowerChange($any($event.target).value)"
+          >
+            @for (tower of (editingLos() ? allTowers() : zoneTowers()); track tower.id) {
+              <option [value]="tower.id">{{ tower.name }} ({{ nodeZoneName(tower.id) }})</option>
+            }
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label for="los-antenna">Antena</label>
+          <select
+            id="los-antenna"
+            class="form-control"
+            formControlName="antennaId"
+            (change)="onLosAntennaChange($any($event.target).value)"
+          >
+            @for (ant of (editingLos() ? allAntennas() : zoneAntennas()); track ant.id) {
+              <option [value]="ant.id">{{ ant.name }} ({{ nodeZoneName(ant.id) }})</option>
+            }
+          </select>
+        </div>
+      </div>
+
+      <div
+        class="row-wrap"
+        style="
+          justify-content: space-between;
+          padding: 0.7rem 0.85rem;
+          background: var(--surface-2);
+          border: 1px solid var(--border);
+          border-radius: var(--radius);
+          margin-bottom: 0.9rem;
+        "
+      >
+        <div>
+          <div class="cell-main" style="font-size: 0.82rem">
+            <i class="fas fa-wifi" style="color: #38bdf8; margin-right: 0.35rem"></i>
+            Distancia en linea de vista
+          </div>
+          <div class="cell-sub">
+            Separacion directa estimada: <b class="mono">{{ formatDistance(losDraftDistanceMeters()) }}</b>
+          </div>
+        </div>
+        <div class="row-wrap" style="gap: 0.4rem">
+          @for (hex of losColorPresets; track hex) {
+            <button
+              type="button"
+              [style.background]="hex"
+              [style.outline]="losColor() === hex ? '2px solid var(--text-primary)' : 'none'"
+              [style.outline-offset]="'2px'"
+              style="width: 24px; height: 24px; border-radius: 50%; border: 2px solid #fff; cursor: pointer; box-shadow: 0 2px 6px rgba(0,0,0,.2)"
+              [title]="'Tono azul ' + hex"
+              (click)="setLosColor(hex)"
+            ></button>
+          }
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="los-notes">Notas tecnicas del enlace (opcional)</label>
+        <textarea
+          id="los-notes"
+          class="form-control"
+          rows="3"
+          formControlName="notes"
+          placeholder="Ej. Frecuencia 5.8 GHz, ancho 40 MHz, senal -58 dBm, LiteBeam 5AC Gen2."
+        ></textarea>
+      </div>
+    </form>
+
+    <ng-container modalFooter>
+      <button type="button" class="btn btn-outline" (click)="close()">Cancelar</button>
+      <button appRipple type="submit" form="los-form" class="btn btn-grad" [disabled]="saving()">
+        @if (saving()) {
+          <i class="fas fa-circle-notch" style="animation: spinSlow 1s linear infinite"></i>
+          Guardando…
+        } @else {
+          <i class="fas fa-check"></i> {{ editingLos() ? 'Guardar cambios' : 'Guardar linea de vista' }}
+        }
+      </button>
     </ng-container>
   </app-modal>
 }

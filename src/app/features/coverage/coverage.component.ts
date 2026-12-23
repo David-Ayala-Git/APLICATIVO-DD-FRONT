@@ -30,6 +30,7 @@ import {
 } from '../../core/models';
 import { collection } from '../../core/state/collection';
 import {
+  CoverageLinkMeta,
   CoverageNodeMeta,
   CoverageZone,
   CoverageZonesConfig,
@@ -332,12 +333,21 @@ export class CoverageComponent {
   protected readonly draftToNodeId = signal('');
   protected readonly draftFiberColor = signal('#06b6d4');
 
+  // Modal y filtros de Linea de vista (Torre <-> Antena)
+  protected readonly losModalOpen = signal(false);
+  protected readonly editingLos = signal<FiberLink | null>(null);
+  protected readonly losSearch = signal('');
+  protected readonly losTowerId = signal('');
+  protected readonly losAntennaId = signal('');
+  protected readonly losColor = signal('#38bdf8');
+  protected readonly losColorPresets = ['#38bdf8', '#60a5fa', '#0ea5e9', '#7dd3fc'];
+
   // Modo de reubicacion manual de nodo (arrastrar con mouse/dedo o tocar nueva posicion)
   protected readonly relocatingNodeId = signal<string | null>(null);
   protected readonly relocateCoords = signal<{ lat: number; lon: number } | null>(null);
 
-  // Pestana activa en el panel inferior (Nodos vs Trazados de fibra optica)
-  protected readonly activeTableTab = signal<'nodes' | 'links'>('nodes');
+  // Pestana activa en el panel inferior (Nodos | Trazados de fibra | Lineas de vista)
+  protected readonly activeTableTab = signal<'nodes' | 'links' | 'los'>('nodes');
 
   protected readonly nodeTypes: { value: UiNodeType; text: string }[] = [
     { value: 'POP', text: 'POP / nodo de distribucion' },
@@ -407,6 +417,14 @@ export class CoverageComponent {
     fiberType: ['DISTRIBUTION' as FiberType, Validators.required],
     strands: [12 as FiberStrandCount, Validators.required],
     color: ['#06b6d4', Validators.required],
+  });
+
+  protected readonly losForm = this.fb.nonNullable.group({
+    name: [''],
+    towerId: ['', Validators.required],
+    antennaId: ['', Validators.required],
+    color: ['#38bdf8', Validators.required],
+    notes: [''],
   });
 
   protected readonly nodesById = computed(
@@ -571,14 +589,52 @@ export class CoverageComponent {
     return all.filter((n) => resolveNodeZoneId(n.id, cfg) === zoneId);
   });
 
-  /** Trazados de fibra cuyos nodos pertenecen a la zona/municipio seleccionado. */
-  protected readonly zoneFiberLinks = computed(() => {
+  /** Todos los enlaces (fibra + linea de vista) cuyos nodos pertenecen a la zona/municipio seleccionado. */
+  protected readonly zoneAllLinks = computed(() => {
     const links = this.fiberLinks.value();
     if (this.selectedZoneId() === 'ALL') {
       return links;
     }
     const allowed = new Set(this.zoneNodes().map((n) => n.id));
     return links.filter((l) => allowed.has(l.fromNodeId) && allowed.has(l.toNodeId));
+  });
+
+  /** Trazados de fibra optica de la zona (excluye lineas de vista inalambricas). */
+  protected readonly zoneFiberLinks = computed(() =>
+    this.zoneAllLinks().filter((l) => !this.isLineOfSight(l)),
+  );
+
+  /** Lineas de vista inalambricas (Torre <-> Antena) de la zona. */
+  protected readonly zoneLosLinks = computed(() =>
+    this.zoneAllLinks().filter((l) => this.isLineOfSight(l)),
+  );
+
+  protected readonly zoneTowers = computed(() =>
+    this.zoneNodes().filter((n) => this.nodeKind(n) === 'TOWER'),
+  );
+
+  protected readonly zoneAntennas = computed(() =>
+    this.zoneNodes().filter((n) => this.nodeKind(n) === 'ANTENNA'),
+  );
+
+  protected readonly allTowers = computed(() =>
+    this.nodes.value().filter((n) => this.nodeKind(n) === 'TOWER'),
+  );
+
+  protected readonly allAntennas = computed(() =>
+    this.nodes.value().filter((n) => this.nodeKind(n) === 'ANTENNA'),
+  );
+
+  protected readonly losDraftDistanceMeters = computed(() => {
+    const tower = this.nodesById().get(this.losTowerId());
+    const antenna = this.nodesById().get(this.losAntennaId());
+    if (!tower || !antenna) {
+      return 0;
+    }
+    return polylineDistanceMeters([
+      [tower.latitude, tower.longitude],
+      [antenna.latitude, antenna.longitude],
+    ]);
   });
 
   protected readonly napSummary = computed(() => {
@@ -626,7 +682,7 @@ export class CoverageComponent {
     }
     return this.fiberLinks
       .value()
-      .filter((l) => l.fromNodeId === node.id || l.toNodeId === node.id)
+      .filter((l) => !this.isLineOfSight(l) && (l.fromNodeId === node.id || l.toNodeId === node.id))
       .map((l) => ({
         link: l,
         strands: this.linkStrandCount(l.id),
@@ -709,6 +765,24 @@ export class CoverageComponent {
 
   protected readonly linksPager = paginate(this.filteredLinks, 10);
 
+  protected readonly filteredLosLinks = computed(() => {
+    const term = normalize(this.losSearch());
+    const map = this.nodesById();
+    return this.zoneLosLinks().filter((link) => {
+      if (!term) {
+        return true;
+      }
+      const fromName = map.get(link.fromNodeId)?.name ?? '';
+      const toName = map.get(link.toNodeId)?.name ?? '';
+      const notes = this.linkMetaOf(link.id)?.notes ?? '';
+      return [link.name, fromName, toName, notes, 'linea de vista']
+        .map((v) => normalize(v))
+        .some((v) => v.includes(term));
+    });
+  });
+
+  protected readonly losPager = paginate(this.filteredLosLinks, 10);
+
   protected readonly totalFiberMeters = computed(() =>
     this.zoneFiberLinks().reduce((sum, link) => sum + this.linkDistanceMeters(link), 0),
   );
@@ -761,7 +835,7 @@ export class CoverageComponent {
     effect(() => {
       const host = this.mapHost()?.nativeElement;
       const list = this.filtered();
-      const links = this.zoneFiberLinks();
+      const links = this.zoneAllLinks();
       const mapById = this.nodesById();
       const activeEditLinkId = this.tracingFiber() ? this.editingLink()?.id ?? null : null;
       const relocId = this.relocatingNodeId();
@@ -840,6 +914,7 @@ export class CoverageComponent {
       this.mapFullPage() &&
       !this.modalOpen() &&
       !this.linkModalOpen() &&
+      !this.losModalOpen() &&
       !this.zoneModalOpen() &&
       !this.deleting() &&
       !this.deletingLink() &&
@@ -1089,6 +1164,17 @@ export class CoverageComponent {
     return this.zonesConfig().nodeMeta[nodeId] ?? null;
   }
 
+  protected linkMetaOf(linkId: string): CoverageLinkMeta | null {
+    return this.zonesConfig().linkMeta[linkId] ?? null;
+  }
+
+  protected isLineOfSight(link: FiberLink | null | undefined): boolean {
+    if (!link) {
+      return false;
+    }
+    return this.zonesConfig().linkMeta[link.id]?.kind === 'LINE_OF_SIGHT';
+  }
+
   protected linkStrandCount(linkId: string): FiberStrandCount {
     return this.zonesConfig().linkMeta[linkId]?.strands ?? 12;
   }
@@ -1108,7 +1194,7 @@ export class CoverageComponent {
   protected connectedStrandCountForNode(nodeId: string): FiberStrandCount | null {
     const link = this.fiberLinks
       .value()
-      .find((l) => l.fromNodeId === nodeId || l.toNodeId === nodeId);
+      .find((l) => !this.isLineOfSight(l) && (l.fromNodeId === nodeId || l.toNodeId === nodeId));
     return link ? this.linkStrandCount(link.id) : null;
   }
 
@@ -1763,6 +1849,126 @@ export class CoverageComponent {
     this.deletingLink.set(link);
   }
 
+  // ---------- Linea de vista (Torre <-> Antena) ----------
+
+  protected openCreateLos(): void {
+    if (!this.canFiberLinks()) {
+      return;
+    }
+    const towers = this.zoneTowers();
+    const antennas = this.zoneAntennas();
+    if (towers.length === 0 || antennas.length === 0) {
+      this.toast.error(
+        'Registra al menos un nodo tipo Torre y uno tipo Antena en esta zona para trazar una linea de vista.',
+      );
+      return;
+    }
+    this.editingLos.set(null);
+    this.losTowerId.set(towers[0].id);
+    this.losAntennaId.set(antennas[0].id);
+    this.losColor.set('#38bdf8');
+    this.losForm.reset({
+      name: '',
+      towerId: towers[0].id,
+      antennaId: antennas[0].id,
+      color: '#38bdf8',
+      notes: '',
+    });
+    this.losModalOpen.set(true);
+  }
+
+  protected openEditLos(link: FiberLink): void {
+    if (!this.canFiberLinks()) {
+      return;
+    }
+    const fromNode = this.nodesById().get(link.fromNodeId);
+    const toNode = this.nodesById().get(link.toNodeId);
+    const fromIsTower = fromNode && this.nodeKind(fromNode) === 'TOWER';
+    const toIsTower = toNode && this.nodeKind(toNode) === 'TOWER';
+    const towerId = fromIsTower ? link.fromNodeId : toIsTower ? link.toNodeId : link.fromNodeId;
+    const antennaId = towerId === link.fromNodeId ? link.toNodeId : link.fromNodeId;
+    const color = link.color || '#38bdf8';
+    const notes = this.linkMetaOf(link.id)?.notes ?? '';
+
+    this.editingLos.set(link);
+    this.losTowerId.set(towerId);
+    this.losAntennaId.set(antennaId);
+    this.losColor.set(color);
+    this.losForm.reset({
+      name: link.name ?? '',
+      towerId,
+      antennaId,
+      color,
+      notes,
+    });
+    this.losModalOpen.set(true);
+  }
+
+  protected onLosTowerChange(nodeId: string): void {
+    this.losTowerId.set(nodeId);
+  }
+
+  protected onLosAntennaChange(nodeId: string): void {
+    this.losAntennaId.set(nodeId);
+  }
+
+  protected setLosColor(color: string): void {
+    this.losForm.controls.color.setValue(color);
+    this.losColor.set(color);
+  }
+
+  protected saveLos(): void {
+    if (this.losForm.invalid || this.saving()) {
+      this.losForm.markAllAsTouched();
+      return;
+    }
+    const raw = this.losForm.getRawValue();
+    if (raw.towerId === raw.antennaId) {
+      this.toast.error('La torre y la antena deben ser nodos diferentes.');
+      return;
+    }
+    const current = this.editingLos();
+    const payload = {
+      name: raw.name.trim() || null,
+      fromNodeId: raw.towerId,
+      toNodeId: raw.antennaId,
+      fiberType: 'DROP' as FiberType,
+      color: raw.color || '#38bdf8',
+      waypoints: [] as FiberPoint[],
+    };
+
+    this.saving.set(true);
+    const request$ = current
+      ? this.api.updateFiberLink(current.id, payload)
+      : this.api.createFiberLink(payload);
+
+    request$.subscribe({
+      next: (savedLink) => {
+        this.saving.set(false);
+        this.losModalOpen.set(false);
+        this.editingLos.set(null);
+        const notes = raw.notes.trim();
+        const prev = this.zonesConfig();
+        const meta: CoverageLinkMeta = {
+          kind: 'LINE_OF_SIGHT',
+          ...(notes ? { notes } : {}),
+        };
+        this.persistZonesConfig({
+          ...prev,
+          linkMeta: { ...prev.linkMeta, [savedLink.id]: meta },
+        });
+        this.toast.success(
+          current ? 'Linea de vista actualizada.' : 'Linea de vista entre Torre y Antena guardada.',
+        );
+        this.fiberLinks.reload();
+      },
+      error: (err: unknown) => {
+        this.saving.set(false);
+        this.toast.error(describeHttpError(err));
+      },
+    });
+  }
+
   protected removeLink(): void {
     const target = this.deletingLink();
     if (!target || this.saving()) {
@@ -1799,6 +2005,8 @@ export class CoverageComponent {
     this.linkModalOpen.set(false);
     this.editingLink.set(null);
     this.deletingLink.set(null);
+    this.losModalOpen.set(false);
+    this.editingLos.set(null);
     this.zoneModalOpen.set(false);
     this.editingZone.set(null);
   }
@@ -1838,7 +2046,11 @@ export class CoverageComponent {
 
   protected openEditLinkFromDetail(link: FiberLink): void {
     this.detailLinkId.set(null);
-    this.openEditLink(link);
+    if (this.isLineOfSight(link)) {
+      this.openEditLos(link);
+    } else {
+      this.openEditLink(link);
+    }
   }
 
   protected adjustLinkFromDetail(link: FiberLink): void {
@@ -2154,6 +2366,18 @@ export class CoverageComponent {
         return;
       }
 
+      const editLosBtn = targetEl?.closest?.('[data-edit-los]') as HTMLElement | null;
+      if (editLosBtn) {
+        const linkId = editLosBtn.getAttribute('data-edit-los');
+        const targetLink = linkId ? this.fiberLinks.value().find((l) => l.id === linkId) : null;
+        if (targetLink) {
+          ev.stopPropagation();
+          this.map?.closePopup?.();
+          this.openEditLos(targetLink);
+        }
+        return;
+      }
+
       const relocateBtn = targetEl?.closest?.('[data-relocate-node]') as HTMLElement | null;
       if (relocateBtn) {
         const nodeId = relocateBtn.getAttribute('data-relocate-node');
@@ -2246,13 +2470,16 @@ export class CoverageComponent {
         relocateOverride && relocateOverride.nodeId === to.id
           ? [relocateOverride.lat, relocateOverride.lon]
           : [to.latitude, to.longitude];
-      const coords: [number, number][] = [
-        fromPos,
-        ...(link.waypoints ?? []).map((p) => [p.lat, p.lon] as [number, number]),
-        toPos,
-      ];
+      const isLos = this.isLineOfSight(link);
+      const coords: [number, number][] = isLos
+        ? [fromPos, toPos]
+        : [
+            fromPos,
+            ...(link.waypoints ?? []).map((p) => [p.lat, p.lon] as [number, number]),
+            toPos,
+          ];
       const meta = FIBER_META[link.fiberType] ?? FIBER_META.DISTRIBUTION;
-      const color = link.color || meta.color;
+      const color = isLos ? link.color || '#38bdf8' : link.color || meta.color;
       const strands = this.linkStrandCount(link.id);
       const distText = this.formatDistance(polylineDistanceMeters(coords));
       const title = escapeHtml(link.name || `${from.name} → ${to.name}`);
@@ -2260,11 +2487,50 @@ export class CoverageComponent {
       // Contorno sutil para contraste sobre satelite o relieve
       L.polyline(coords, {
         color: '#ffffff',
-        weight: meta.weight + 3,
-        opacity: 0.65,
+        weight: (isLos ? 3.5 : meta.weight) + 3,
+        opacity: isLos ? 0.55 : 0.65,
         lineCap: 'round',
         lineJoin: 'round',
+        ...(isLos ? { dashArray: '10 6' } : {}),
       }).addTo(this.fiberLayer);
+
+      if (isLos) {
+        const losNotes = this.linkMetaOf(link.id)?.notes;
+        const losNotesHtml = losNotes
+          ? `<div style="margin-top:4px;font-size:11px;color:#475569;white-space:pre-line">${escapeHtml(losNotes)}</div>`
+          : '';
+        const editLosBtnHtml = this.canFiberLinks()
+          ? `<button type="button" data-edit-los="${escapeHtml(link.id)}" class="coverage-popup-btn is-outline">
+              <i class="fas fa-pen"></i> Editar
+            </button>`
+          : '';
+        L.polyline(coords, {
+          color,
+          weight: 3.5,
+          opacity: 0.96,
+          dashArray: '10 6',
+          lineCap: 'round',
+          lineJoin: 'round',
+        })
+          .bindPopup(
+            `<div style="min-width:215px;font-family:inherit">
+              <strong style="font-size:13px">${title}</strong><br/>
+              <span style="font-size:11px;color:#475569">${escapeHtml(from.name)} &harr; ${escapeHtml(to.name)}</span>
+              <div style="margin-top:4px;font-size:11px;font-weight:700;color:${escapeHtml(color)}">
+                <i class="fas fa-wifi"></i> Linea de vista · ${escapeHtml(distText)}
+              </div>
+              ${losNotesHtml}
+              <div class="coverage-popup-actions">
+                <button type="button" data-detail-link="${escapeHtml(link.id)}" class="coverage-popup-btn">
+                  <i class="fas fa-eye"></i> Ver detallado
+                </button>
+                ${editLosBtnHtml}
+              </div>
+            </div>`,
+          )
+          .addTo(this.fiberLayer);
+        continue;
+      }
 
       // Linea principal de fibra optica
       const adjustLinkBtnHtml = this.canFiberLinks()
@@ -2547,7 +2813,7 @@ export class CoverageComponent {
       if (isRelocating) {
         marker.on('drag', (e) => {
           const pos = e.target.getLatLng();
-          this.renderFiberLinks(this.zoneFiberLinks(), this.nodesById(), null, {
+          this.renderFiberLinks(this.zoneAllLinks(), this.nodesById(), null, {
             nodeId: node.id,
             lat: pos.lat,
             lon: pos.lng,

@@ -84,6 +84,7 @@ describe('coverage-zones', () => {
         },
         linkMeta: {
           'l-1': { strands: 48 },
+          'l-los': { kind: 'LINE_OF_SIGHT', notes: '5.8 GHz · 1.2 km' },
           'l-bad': { strands: 999 as never },
         },
       });
@@ -98,6 +99,7 @@ describe('coverage-zones', () => {
         fusionNotes: 'Derivacion a CAJA 002',
       });
       expect(cfg.linkMeta['l-1']).toEqual({ strands: 48 });
+      expect(cfg.linkMeta['l-los']).toEqual({ kind: 'LINE_OF_SIGHT', notes: '5.8 GHz · 1.2 km' });
       expect(cfg.linkMeta['l-bad']).toBeUndefined();
     });
 

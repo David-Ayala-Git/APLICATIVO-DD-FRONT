@@ -69,8 +69,12 @@ export interface CoverageNodeMeta {
 }
 
 export interface CoverageLinkMeta {
+  /** Distingue enlaces inalambricos de Linea de vista (Torre <-> Antena) frente a trazados de fibra optica. */
+  kind?: 'LINE_OF_SIGHT';
   /** Cantidad de hilos del cable de fibra optica en este trazado. */
-  strands: FiberStrandCount;
+  strands?: FiberStrandCount;
+  /** Notas tecnicas del enlace (ej. frecuencia, canal, senal estimada). */
+  notes?: string;
 }
 
 export interface CoverageZonesConfig {
@@ -244,9 +248,23 @@ export function sanitizeCoverageZonesConfig(
   const linkMeta: Record<string, CoverageLinkMeta> = {};
   if (raw?.linkMeta && typeof raw.linkMeta === 'object') {
     for (const [linkId, meta] of Object.entries(raw.linkMeta)) {
-      const strands = Number(meta?.strands);
-      if (isValidStrandCount(strands)) {
-        linkMeta[linkId] = { strands };
+      if (!meta || typeof meta !== 'object') {
+        continue;
+      }
+      const cleanLink: CoverageLinkMeta = {};
+      if (meta.kind === 'LINE_OF_SIGHT') {
+        cleanLink.kind = 'LINE_OF_SIGHT';
+      } else {
+        const strands = Number(meta.strands);
+        if (isValidStrandCount(strands)) {
+          cleanLink.strands = strands;
+        }
+      }
+      if (typeof meta.notes === 'string' && meta.notes.trim()) {
+        cleanLink.notes = meta.notes.trim();
+      }
+      if (Object.keys(cleanLink).length > 0) {
+        linkMeta[linkId] = cleanLink;
       }
     }
   }
