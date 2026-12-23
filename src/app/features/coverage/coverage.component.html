@@ -1,7 +1,7 @@
 <div class="page">
   <app-page-head
     title="Cobertura y mapas"
-    subtitle="Mapa satelital de Providencia, Narino · control de cajas NAP (1x8 / 1x16) y trazados ajustables de fibra optica"
+    subtitle="Mapa satelital por municipio/zona · control de cajas NAP (1x8 / 1x16) y trazados ajustables de fibra optica"
   >
     <button
       appRipple
@@ -12,12 +12,23 @@
     >
       <i class="fas fa-rotate"></i> Actualizar
     </button>
+    @if (canCreateNode()) {
+      <button
+        appRipple
+        type="button"
+        class="btn btn-outline btn-sm"
+        title="Agregar un nuevo municipio o zona de cobertura"
+        (click)="openCreateZone()"
+      >
+        <i class="fas fa-map-marked-alt"></i> Nueva zona
+      </button>
+    }
     @if (canFiberLinks()) {
       <button
         appRipple
         type="button"
         class="btn btn-accent btn-sm"
-        [disabled]="nodes.value().length < 2"
+        [disabled]="zoneNodes().length < 2"
         title="Conectar dos nodos con un trazado de fibra optica"
         (click)="openCreateLink()"
       >
@@ -31,7 +42,7 @@
     }
   </app-page-head>
 
-  <div class="grid-2-1" [class.has-fullpage-map]="mapFullPage()">
+  <div class="coverage-map-stage" [class.has-fullpage-map]="mapFullPage()">
     <div
       class="card coverage-map-card"
       [class.is-map-collapsed]="mapCollapsed() && !mapFullPage()"
@@ -50,7 +61,14 @@
             </button>
           }
           <div style="min-width: 0; flex: 1">
-            <h3>{{ mapFullPage() ? 'Mapa de cobertura completo' : 'Mapa de cobertura' }}</h3>
+            <h3>
+              {{ mapFullPage() ? 'Mapa de cobertura completo' : 'Mapa de cobertura' }}
+              @if (activeZone(); as az) {
+                <span class="badge badge-violet" style="margin-left: 0.45rem; vertical-align: middle">
+                  <i class="fas fa-location-dot"></i> {{ zoneLabel(az) }}
+                </span>
+              }
+            </h3>
             <div class="sub">
               @if (mapCollapsed() && !mapFullPage()) {
                 Mapa contraido · pulsa <b>Desplegar</b> para visualizar nodos y trazados
@@ -75,7 +93,11 @@
                   <i class="fas fa-plus"></i> Crear nodo aqui
                 </button>
               } @else {
-                Ubicacion base: Providencia, Narino · verde (disponible), amarillo (pocos puertos), rojo (llena)
+                @if (activeZone(); as az) {
+                  Zona activa: <b>{{ zoneLabel(az) }}</b> · verde (disponible), amarillo (pocos puertos), rojo (llena)
+                } @else {
+                  Mostrando todas las zonas ({{ zones().length }}) · verde (disponible), amarillo (pocos puertos), rojo (llena)
+                }
               }
             </div>
           </div>
@@ -87,23 +109,27 @@
             </button>
           }
           @if (mapFullPage()) {
-            <button
-              appRipple
-              type="button"
-              class="btn btn-accent btn-sm"
-              [disabled]="nodes.value().length < 2"
-              (click)="openCreateLink()"
-            >
-              <i class="fas fa-bezier-curve"></i> Conectar fibra
-            </button>
-            <button appRipple type="button" class="btn btn-grad btn-sm" (click)="openCreate()">
-              <i class="fas fa-map-pin"></i> Registrar nodo
-            </button>
+            @if (canFiberLinks()) {
+              <button
+                appRipple
+                type="button"
+                class="btn btn-accent btn-sm"
+                [disabled]="zoneNodes().length < 2"
+                (click)="openCreateLink()"
+              >
+                <i class="fas fa-bezier-curve"></i> Conectar fibra
+              </button>
+            }
+            @if (canCreateNode()) {
+              <button appRipple type="button" class="btn btn-grad btn-sm" (click)="openCreate()">
+                <i class="fas fa-map-pin"></i> Registrar nodo
+              </button>
+            }
           }
           <span class="badge badge-info">{{ filtered().length }} nodos</span>
-          @if (fiberLinks.value().length > 0) {
+          @if (zoneFiberLinks().length > 0) {
             <span class="badge badge-violet">
-              <i class="fas fa-bezier-curve"></i> {{ fiberLinks.value().length }} fibra(s) · {{ formatDistance(totalFiberMeters()) }}
+              <i class="fas fa-bezier-curve"></i> {{ zoneFiberLinks().length }} fibra(s) · {{ formatDistance(totalFiberMeters()) }}
             </span>
           }
           @if (!mapFullPage()) {
@@ -135,6 +161,57 @@
       </div>
 
       <div class="coverage-map-body" [class.is-collapsed]="mapCollapsed() && !mapFullPage()">
+
+      <!-- Selector de zonas / municipios -->
+      <div class="coverage-map-toolbar coverage-zones-bar" role="group" aria-label="Zonas y municipios de cobertura">
+        <span class="coverage-map-toolbar-label">
+          <i class="fas fa-map-location-dot"></i> Municipio / Zona:
+        </span>
+        <button
+          type="button"
+          class="btn btn-sm"
+          [class.btn-grad]="selectedZoneId() === 'ALL'"
+          [class.btn-outline]="selectedZoneId() !== 'ALL'"
+          (click)="selectZone('ALL')"
+        >
+          Todas ({{ nodes.value().length }})
+        </button>
+        @for (zone of zones(); track zone.id) {
+          <div class="coverage-zone-chip">
+            <button
+              type="button"
+              class="btn btn-sm"
+              [class.btn-grad]="selectedZoneId() === zone.id"
+              [class.btn-outline]="selectedZoneId() !== zone.id"
+              (click)="selectZone(zone.id)"
+            >
+              <i class="fas fa-location-dot"></i>
+              {{ zoneLabel(zone) }}
+              <span class="coverage-zone-count">{{ zoneNodeCount(zone.id) }}</span>
+            </button>
+            @if (selectedZoneId() === zone.id && canCreateNode()) {
+              <button
+                type="button"
+                class="btn btn-ghost btn-icon coverage-zone-edit-btn"
+                title="Editar municipio o zona"
+                (click)="openEditZone(zone)"
+              >
+                <i class="fas fa-pen"></i>
+              </button>
+            }
+          </div>
+        }
+        @if (canCreateNode()) {
+          <button
+            type="button"
+            class="btn btn-outline btn-sm"
+            title="Agregar otro municipio o zona"
+            (click)="openCreateZone()"
+          >
+            <i class="fas fa-plus"></i> Agregar municipio
+          </button>
+        }
+      </div>
 
       @if (nodes.error()) {
         <app-async-state
@@ -321,8 +398,9 @@
       }
       </div>
     </div>
+  </div>
 
-    <div class="stack">
+  <div class="grid-2" style="margin-top: 1rem">
       <div class="card">
         <div class="card-header">
           <div>
@@ -414,7 +492,7 @@
         <div class="card-header">
           <div>
             <h3>Por tipo de nodo</h3>
-            <div class="sub">{{ nodes.value().length }} total · clic para filtrar</div>
+            <div class="sub">{{ zoneNodes().length }} total · clic para filtrar</div>
           </div>
           @if (typeFilter() !== 'ALL' || napFilter() !== 'ALL') {
             <button
@@ -448,7 +526,6 @@
           }
         </div>
       </div>
-    </div>
   </div>
 
   <!-- Panel con pestanas: Nodos y Cajas NAP | Trazados de fibra optica -->
@@ -718,7 +795,14 @@
             <tbody>
               @for (node of pager.items(); track node.id) {
                 <tr>
-                  <td class="cell-main">{{ node.name }}</td>
+                  <td>
+                    <div class="cell-main">{{ node.name }}</div>
+                    @if (zones().length > 1) {
+                      <div class="cell-sub">
+                        <i class="fas fa-location-dot" style="margin-right: 0.25rem"></i>{{ nodeZoneName(node.id) }}
+                      </div>
+                    }
+                  </td>
                   <td>
                     <span class="badge {{ typeLabel(node.type).badge }}">
                       {{ typeLabel(node.type).text }}
@@ -830,14 +914,6 @@
     (close)="close()"
   >
     <form [formGroup]="form" (ngSubmit)="save()" id="node-form">
-      <div class="form-group">
-        <label for="n-name">Nombre</label>
-        <input id="n-name" class="form-control" formControlName="name" placeholder="NAP-01 Parque Providencia" />
-        @if (form.controls.name.touched && form.controls.name.invalid) {
-          <div class="field-error">El nombre es obligatorio.</div>
-        }
-      </div>
-
       <div class="form-row">
         <div class="form-group">
           <label for="n-type">Tipo</label>
@@ -851,6 +927,38 @@
               <option [value]="type.value">{{ type.text }}</option>
             }
           </select>
+        </div>
+
+        <div class="form-group">
+          <label for="n-zone">Municipio / Zona</label>
+          <select
+            id="n-zone"
+            class="form-control"
+            formControlName="zoneId"
+            (change)="onNodeZoneChange($any($event.target).value)"
+          >
+            @for (zone of zones(); track zone.id) {
+              <option [value]="zone.id">{{ zoneLabel(zone) }}</option>
+            }
+          </select>
+        </div>
+      </div>
+
+      <div class="form-row">
+        <div class="form-group" [style.grid-column]="editing() ? null : '1 / -1'">
+          <label for="n-name">Nombre</label>
+          <input
+            id="n-name"
+            class="form-control"
+            formControlName="name"
+            [placeholder]="selectedNodeType() === 'NAP' ? 'CAJA 001' : 'POP-01 Centro'"
+          />
+          @if (form.controls.name.touched && form.controls.name.invalid) {
+            <div class="field-error">El nombre es obligatorio.</div>
+          }
+          @if (!editing() && selectedNodeType() === 'NAP') {
+            <div class="hint">Se asigna automaticamente el consecutivo incremental CAJA 00X (puedes editarlo si lo deseas).</div>
+          }
         </div>
 
         @if (editing()) {
@@ -905,7 +1013,7 @@
       </div>
 
       <p class="hint">
-        Los valores por defecto corresponden a Providencia, Narino, Colombia. Tambien puedes hacer clic en el mapa para capturar coordenadas.
+        Los valores por defecto corresponden a la zona seleccionada. Tambien puedes hacer clic en el mapa para capturar coordenadas exactas.
       </p>
     </form>
 
@@ -949,7 +1057,7 @@
             formControlName="fromNodeId"
             (change)="onLinkFromChange($any($event.target).value)"
           >
-            @for (node of nodes.value(); track node.id) {
+            @for (node of (editingLink() ? nodes.value() : zoneNodes()); track node.id) {
               <option [value]="node.id">{{ node.name }} ({{ typeLabel(node.type).text }})</option>
             }
           </select>
@@ -963,7 +1071,7 @@
             formControlName="toNodeId"
             (change)="onLinkToChange($any($event.target).value)"
           >
-            @for (node of nodes.value(); track node.id) {
+            @for (node of (editingLink() ? nodes.value() : zoneNodes()); track node.id) {
               <option [value]="node.id">{{ node.name }} ({{ typeLabel(node.type).text }})</option>
             }
           </select>
@@ -1248,6 +1356,114 @@
           Eliminando…
         } @else {
           <i class="fas fa-trash"></i> Eliminar trazado
+        }
+      </button>
+    </ng-container>
+  </app-modal>
+}
+
+<!-- Modal crear / editar municipio o zona de cobertura -->
+@if (zoneModalOpen()) {
+  <app-modal
+    [title]="editingZone() ? 'Editar municipio / zona' : 'Nuevo municipio / zona de cobertura'"
+    (close)="close()"
+  >
+    <form [formGroup]="zoneForm" (ngSubmit)="saveZone()" id="zone-form">
+      <div class="form-row">
+        <div class="form-group">
+          <label for="z-name">Municipio o zona</label>
+          <input
+            id="z-name"
+            class="form-control"
+            formControlName="name"
+            placeholder="Ej. Samaniego"
+          />
+          @if (zoneForm.controls.name.touched && zoneForm.controls.name.invalid) {
+            <div class="field-error">El nombre del municipio o zona es obligatorio.</div>
+          }
+        </div>
+        <div class="form-group">
+          <label for="z-dept">Departamento / region</label>
+          <input
+            id="z-dept"
+            class="form-control"
+            formControlName="department"
+            placeholder="Ej. Narino"
+          />
+        </div>
+      </div>
+
+      <div class="row-wrap" style="margin-bottom: 1rem; gap: 0.5rem">
+        <button
+          type="button"
+          class="btn btn-accent btn-sm"
+          [disabled]="searchingZoneCoords()"
+          (click)="lookupZoneCoordinates()"
+        >
+          @if (searchingZoneCoords()) {
+            <i class="fas fa-circle-notch" style="animation: spinSlow 1s linear infinite"></i>
+            Buscando…
+          } @else {
+            <i class="fas fa-magnifying-glass-location"></i> Buscar coordenadas
+          }
+        </button>
+        @if (leafletReady()) {
+          <button
+            type="button"
+            class="btn btn-outline btn-sm"
+            (click)="useCurrentMapCenterForZone()"
+          >
+            <i class="fas fa-crosshairs"></i> Usar centro actual del mapa
+          </button>
+        }
+      </div>
+
+      <div class="form-row">
+        <div class="form-group">
+          <label for="z-lat">Latitud</label>
+          <input id="z-lat" class="form-control mono" type="number" step="0.000001" formControlName="latitude" />
+          @if (zoneForm.controls.latitude.touched && zoneForm.controls.latitude.invalid) {
+            <div class="field-error">Latitud entre -90 y 90.</div>
+          }
+        </div>
+        <div class="form-group">
+          <label for="z-lon">Longitud</label>
+          <input id="z-lon" class="form-control mono" type="number" step="0.000001" formControlName="longitude" />
+          @if (zoneForm.controls.longitude.touched && zoneForm.controls.longitude.invalid) {
+            <div class="field-error">Longitud entre -180 y 180.</div>
+          }
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label for="z-zoom">Zoom inicial (10 – 18)</label>
+        <input id="z-zoom" class="form-control mono" type="number" min="10" max="18" formControlName="zoom" />
+        <div class="hint">
+          Al seleccionar este municipio, el mapa mostrara solo los nodos y trazados de fibra asignados a el.
+        </div>
+      </div>
+    </form>
+
+    <ng-container modalFooter>
+      @if (editingZone(); as ez) {
+        @if (zones().length > 1) {
+          <button
+            type="button"
+            class="btn btn-danger btn-sm"
+            style="margin-right: auto"
+            (click)="deleteZone(ez)"
+          >
+            <i class="fas fa-trash"></i> Eliminar zona
+          </button>
+        }
+      }
+      <button type="button" class="btn btn-outline" (click)="close()">Cancelar</button>
+      <button appRipple type="submit" form="zone-form" class="btn btn-grad" [disabled]="savingZone()">
+        @if (savingZone()) {
+          <i class="fas fa-circle-notch" style="animation: spinSlow 1s linear infinite"></i>
+          Guardando…
+        } @else {
+          <i class="fas fa-check"></i> {{ editingZone() ? 'Guardar cambios' : 'Crear zona' }}
         }
       </button>
     </ng-container>

@@ -14,7 +14,8 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { catchError, of } from 'rxjs';
 
-import { CrmApi, NetworkApi } from '../../core/api';
+import { AuthApi, CrmApi, NetworkApi } from '../../core/api';
+import { AuthService } from '../../core/auth/auth.service';
 import {
   Client,
   FiberLink,
@@ -28,6 +29,18 @@ import {
   NodeType,
 } from '../../core/models';
 import { collection } from '../../core/state/collection';
+import {
+  CoverageZone,
+  CoverageZonesConfig,
+  DEFAULT_COVERAGE_ZONE,
+  cacheCoverageZones,
+  computeNextNapBoxName,
+  loadCoverageZones,
+  pickNetworkConfigModule,
+  resolveNodeZoneId,
+  slugifyZoneId,
+  zoneDisplayName,
+} from '../../core/state/coverage-zones';
 import { TenantService } from '../../core/state/tenant.service';
 import { describeHttpError } from '../../core/ui/http-error';
 import { ToastService } from '../../core/ui/toast.service';
@@ -79,6 +92,8 @@ interface LeafletTileLayer {
 interface LeafletMap {
   setView(center: [number, number], zoom: number): this;
   fitBounds(bounds: [number, number][], options?: { padding?: [number, number]; maxZoom?: number }): this;
+  getCenter?(): LeafletLatLng;
+  getZoom?(): number;
   closePopup?(): this;
   invalidateSize(): void;
   on(event: string, handler: (e: { latlng: { lat: number; lng: number } }) => void): this;
@@ -197,6 +212,8 @@ export interface NapPortSlot {
 })
 export class CoverageComponent {
   private readonly api = inject(NetworkApi);
+  private readonly authApi = inject(AuthApi);
+  private readonly auth = inject(AuthService);
   private readonly crm = inject(CrmApi);
   private readonly toast = inject(ToastService);
   private readonly fb = inject(FormBuilder);
@@ -218,12 +235,27 @@ export class CoverageComponent {
   private fiberLayer: LeafletLayerGroup | null = null;
   private draftFiberLayer: LeafletLayerGroup | null = null;
   private activeTileLayers: LeafletTileLayer[] = [];
-  private skipNextAutoFit = false;
+  /** Evita que recargas en segundo plano o ediciones reseteen el zoom/posicion elegido por el usuario. */
+  private hasInitialFit = false;
+  private allowAutoFitOnce = false;
+  private lastAutoNodeName = '';
 
   protected readonly mapStyles = MAP_STYLES;
   protected readonly mapStyle = signal<MapStyleId>('satellite');
   protected readonly mapCollapsed = signal(false);
   protected readonly mapFullPage = signal(false);
+
+  // Zonas / Municipios de cobertura (sincronizados con backend en tenant_module.config.coverageConfig)
+  protected readonly zonesConfig = signal<CoverageZonesConfig>({
+    zones: [{ ...DEFAULT_COVERAGE_ZONE }],
+    nodeZones: {},
+  });
+  /** 'ALL' muestra todos los municipios; cualquier otro valor filtra estrictamente a ese municipio. */
+  protected readonly selectedZoneId = signal<string>('ALL');
+  protected readonly zoneModalOpen = signal(false);
+  protected readonly editingZone = signal<CoverageZone | null>(null);
+  protected readonly searchingZoneCoords = signal(false);
+  protected readonly savingZone = signal(false);
 
   protected readonly nodes = collection(() => this.api.nodes(), [] as NetworkNode[]);
   protected readonly fiberLinks = collection(
@@ -313,10 +345,19 @@ export class CoverageComponent {
   protected readonly form = this.fb.nonNullable.group({
     name: ['', Validators.required],
     type: ['NAP' as NodeType, Validators.required],
+    zoneId: [DEFAULT_COVERAGE_ZONE.id, Validators.required],
     napCapacity: [8 as NapCapacity],
     latitude: [DEFAULT_CENTER[0], [Validators.required, Validators.min(-90), Validators.max(90)]],
     longitude: [DEFAULT_CENTER[1], [Validators.required, Validators.min(-180), Validators.max(180)]],
     status: ['ACTIVE' as NodeStatus, Validators.required],
+  });
+
+  protected readonly zoneForm = this.fb.nonNullable.group({
+    name: ['', Validators.required],
+    department: [''],
+    latitude: [DEFAULT_CENTER[0], [Validators.required, Validators.min(-90), Validators.max(90)]],
+    longitude: [DEFAULT_CENTER[1], [Validators.required, Validators.min(-180), Validators.max(180)]],
+    zoom: [DEFAULT_ZOOM, [Validators.required, Validators.min(10), Validators.max(18)]],
   });
 
   protected readonly assignForm = this.fb.nonNullable.group({
@@ -405,8 +446,53 @@ export class CoverageComponent {
     );
   });
 
+  protected readonly zones = computed(() => this.zonesConfig().zones);
+
+  protected readonly defaultZone = computed<CoverageZone>(
+    () => this.zones()[0] ?? DEFAULT_COVERAGE_ZONE,
+  );
+
+  protected readonly activeZone = computed<CoverageZone | null>(() => {
+    const id = this.selectedZoneId();
+    if (id === 'ALL') {
+      return null;
+    }
+    return this.zones().find((z) => z.id === id) ?? null;
+  });
+
+  protected readonly zoneCounts = computed(() => {
+    const cfg = this.zonesConfig();
+    const counts = new Map<string, number>();
+    for (const node of this.nodes.value()) {
+      const zId = resolveNodeZoneId(node.id, cfg);
+      counts.set(zId, (counts.get(zId) ?? 0) + 1);
+    }
+    return counts;
+  });
+
+  /** Nodos de la zona/municipio seleccionado (o todos cuando selectedZoneId === 'ALL'). */
+  protected readonly zoneNodes = computed(() => {
+    const zoneId = this.selectedZoneId();
+    const all = this.nodes.value();
+    if (zoneId === 'ALL') {
+      return all;
+    }
+    const cfg = this.zonesConfig();
+    return all.filter((n) => resolveNodeZoneId(n.id, cfg) === zoneId);
+  });
+
+  /** Trazados de fibra cuyos nodos pertenecen a la zona/municipio seleccionado. */
+  protected readonly zoneFiberLinks = computed(() => {
+    const links = this.fiberLinks.value();
+    if (this.selectedZoneId() === 'ALL') {
+      return links;
+    }
+    const allowed = new Set(this.zoneNodes().map((n) => n.id));
+    return links.filter((l) => allowed.has(l.fromNodeId) && allowed.has(l.toNodeId));
+  });
+
   protected readonly napSummary = computed(() => {
-    const naps = this.nodes.value().filter((n) => n.type === 'NAP');
+    const naps = this.zoneNodes().filter((n) => n.type === 'NAP');
     const resolved = naps.map((n) => {
       const cap = n.napCapacity ?? 8;
       const used = n.usedPorts ?? n.assignments?.length ?? 0;
@@ -428,7 +514,7 @@ export class CoverageComponent {
   });
 
   protected readonly byType = computed(() => {
-    const all = this.nodes.value();
+    const all = this.zoneNodes();
     return this.nodeTypes.map((t) => ({
       ...t,
       icon: NODE_ICONS[t.value],
@@ -444,7 +530,7 @@ export class CoverageComponent {
     const type = this.typeFilter();
     const status = this.statusFilter();
     const nap = this.napFilter();
-    return this.nodes.value().filter((node) => {
+    return this.zoneNodes().filter((node) => {
       if (type !== 'ALL' && node.type !== type) {
         return false;
       }
@@ -458,7 +544,8 @@ export class CoverageComponent {
         return true;
       }
       const capText = node.napCapacity ? `1x${node.napCapacity}` : '';
-      return [node.name, nodeTypeLabel(node.type).text, capText, `${node.latitude}`, `${node.longitude}`]
+      const zoneName = this.nodeZoneName(node.id);
+      return [node.name, nodeTypeLabel(node.type).text, capText, zoneName, `${node.latitude}`, `${node.longitude}`]
         .map((v) => normalize(v))
         .some((v) => v.includes(term));
     });
@@ -470,7 +557,7 @@ export class CoverageComponent {
     const term = normalize(this.linkSearch());
     const type = this.linkTypeFilter();
     const map = this.nodesById();
-    return this.fiberLinks.value().filter((link) => {
+    return this.zoneFiberLinks().filter((link) => {
       if (type !== 'ALL' && link.fiberType !== type) {
         return false;
       }
@@ -488,7 +575,7 @@ export class CoverageComponent {
   protected readonly linksPager = paginate(this.filteredLinks, 10);
 
   protected readonly totalFiberMeters = computed(() =>
-    this.fiberLinks.value().reduce((sum, link) => sum + this.linkDistanceMeters(link), 0),
+    this.zoneFiberLinks().reduce((sum, link) => sum + this.linkDistanceMeters(link), 0),
   );
 
   protected readonly draftDistanceMeters = computed(() => {
@@ -522,9 +609,20 @@ export class CoverageComponent {
 
   constructor() {
     effect(() => {
+      const tenant = this.tenantService.tenant();
+      const slug = tenant?.slug ?? this.auth.tenantSlug();
+      const loaded = loadCoverageZones(slug, tenant);
+      this.zonesConfig.set(loaded);
+      const sel = this.selectedZoneId();
+      if (sel !== 'ALL' && !loaded.zones.some((z) => z.id === sel)) {
+        this.selectedZoneId.set('ALL');
+      }
+    });
+
+    effect(() => {
       const host = this.mapHost()?.nativeElement;
       const list = this.filtered();
-      const links = this.fiberLinks.value();
+      const links = this.zoneFiberLinks();
       const mapById = this.nodesById();
       const activeEditLinkId = this.tracingFiber() ? this.editingLink()?.id ?? null : null;
       const relocId = this.relocatingNodeId();
@@ -603,12 +701,228 @@ export class CoverageComponent {
       this.mapFullPage() &&
       !this.modalOpen() &&
       !this.linkModalOpen() &&
+      !this.zoneModalOpen() &&
       !this.deleting() &&
       !this.deletingLink() &&
       !this.managingNapId()
     ) {
       this.closeFullPageMap();
     }
+  }
+
+  protected zoneLabel(zone: CoverageZone): string {
+    return zoneDisplayName(zone);
+  }
+
+  protected zoneNodeCount(zoneId: string): number {
+    return this.zoneCounts().get(zoneId) ?? 0;
+  }
+
+  protected nodeZoneId(nodeId: string): string {
+    return resolveNodeZoneId(nodeId, this.zonesConfig());
+  }
+
+  protected nodeZoneName(nodeId: string): string {
+    const zId = this.nodeZoneId(nodeId);
+    const zone = this.zones().find((z) => z.id === zId);
+    return zone ? zoneDisplayName(zone) : zoneDisplayName(DEFAULT_COVERAGE_ZONE);
+  }
+
+  protected selectZone(zoneId: string): void {
+    if (this.selectedZoneId() === zoneId) {
+      return;
+    }
+    this.selectedZoneId.set(zoneId);
+    this.pickedCoords.set(null);
+    this.allowAutoFitOnce = true;
+
+    const targetZone = zoneId === 'ALL' ? null : (this.zones().find((z) => z.id === zoneId) ?? null);
+    const matchingNodes = this.zoneNodes();
+    if (this.map && targetZone && matchingNodes.length === 0) {
+      this.allowAutoFitOnce = false;
+      this.hasInitialFit = true;
+      this.map.setView([targetZone.latitude, targetZone.longitude], targetZone.zoom);
+    }
+  }
+
+  protected openCreateZone(): void {
+    const center = this.map?.getCenter?.();
+    const zoom = this.map?.getZoom?.();
+    this.editingZone.set(null);
+    this.zoneForm.reset({
+      name: '',
+      department: 'Narino',
+      latitude: center ? Number(center.lat.toFixed(6)) : DEFAULT_CENTER[0],
+      longitude: center ? Number(center.lng.toFixed(6)) : DEFAULT_CENTER[1],
+      zoom: zoom ? Math.min(18, Math.max(10, Math.round(zoom))) : DEFAULT_ZOOM,
+    });
+    this.zoneModalOpen.set(true);
+  }
+
+  protected openEditZone(zone: CoverageZone): void {
+    this.editingZone.set(zone);
+    this.zoneForm.reset({
+      name: zone.name,
+      department: zone.department,
+      latitude: zone.latitude,
+      longitude: zone.longitude,
+      zoom: zone.zoom,
+    });
+    this.zoneModalOpen.set(true);
+  }
+
+  protected useCurrentMapCenterForZone(): void {
+    const center = this.map?.getCenter?.();
+    const zoom = this.map?.getZoom?.();
+    if (!center) {
+      this.toast.info('Mueve el mapa a la ubicacion deseada e intenta de nuevo.');
+      return;
+    }
+    this.zoneForm.patchValue({
+      latitude: Number(center.lat.toFixed(6)),
+      longitude: Number(center.lng.toFixed(6)),
+      ...(zoom ? { zoom: Math.min(18, Math.max(10, Math.round(zoom))) } : {}),
+    });
+    this.toast.success('Coordenadas capturadas desde el centro actual del mapa.');
+  }
+
+  protected async lookupZoneCoordinates(): Promise<void> {
+    const raw = this.zoneForm.getRawValue();
+    const name = raw.name.trim();
+    if (!name || this.searchingZoneCoords()) {
+      this.toast.error('Escribe primero el nombre del municipio o zona.');
+      return;
+    }
+    const query = [name, raw.department.trim(), 'Colombia'].filter(Boolean).join(', ');
+    this.searchingZoneCoords.set(true);
+    try {
+      const res = await fetch(
+        `https://nominatim.openstreetmap.org/search?format=json&limit=1&q=${encodeURIComponent(query)}`,
+      );
+      if (!res.ok) {
+        throw new Error('No fue posible consultar el servicio de ubicacion.');
+      }
+      const data = (await res.json()) as { lat: string; lon: string; display_name?: string }[];
+      if (!data.length) {
+        this.toast.error(`No se encontraron coordenadas para "${query}". Puedes indicarlas manualmente.`);
+        return;
+      }
+      const lat = Number(Number(data[0].lat).toFixed(6));
+      const lon = Number(Number(data[0].lon).toFixed(6));
+      this.zoneForm.patchValue({ latitude: lat, longitude: lon, zoom: 14 });
+      this.toast.success(`Ubicacion encontrada: ${lat}, ${lon}`);
+    } catch {
+      this.toast.error('No se pudieron buscar coordenadas automaticamente. Ingresalas manualmente o usa el centro del mapa.');
+    } finally {
+      this.searchingZoneCoords.set(false);
+    }
+  }
+
+  protected saveZone(): void {
+    if (this.zoneForm.invalid || this.savingZone()) {
+      this.zoneForm.markAllAsTouched();
+      return;
+    }
+    const raw = this.zoneForm.getRawValue();
+    const current = this.editingZone();
+    const prev = this.zonesConfig();
+    const existingIds = new Set(prev.zones.map((z) => z.id));
+
+    const zone: CoverageZone = {
+      id: current ? current.id : slugifyZoneId(raw.name, existingIds),
+      name: raw.name.trim(),
+      department: raw.department.trim(),
+      latitude: Number(Number(raw.latitude).toFixed(6)),
+      longitude: Number(Number(raw.longitude).toFixed(6)),
+      zoom: Math.min(18, Math.max(10, Math.round(Number(raw.zoom) || DEFAULT_ZOOM))),
+    };
+
+    const nextZones = current
+      ? prev.zones.map((z) => (z.id === current.id ? zone : z))
+      : [...prev.zones, zone];
+
+    const nextConfig: CoverageZonesConfig = {
+      zones: nextZones,
+      nodeZones: { ...prev.nodeZones },
+    };
+
+    this.persistZonesConfig(nextConfig, current ? `Zona "${zoneDisplayName(zone)}" actualizada.` : `Zona "${zoneDisplayName(zone)}" creada.`);
+    this.zoneModalOpen.set(false);
+    this.editingZone.set(null);
+
+    if (!current) {
+      this.selectedZoneId.set(zone.id);
+      this.hasInitialFit = true;
+      this.allowAutoFitOnce = false;
+      this.map?.setView([zone.latitude, zone.longitude], zone.zoom);
+    }
+  }
+
+  protected deleteZone(zone: CoverageZone): void {
+    const prev = this.zonesConfig();
+    if (prev.zones.length <= 1) {
+      this.toast.error('Debe existir al menos una zona de cobertura.');
+      return;
+    }
+    const remaining = prev.zones.filter((z) => z.id !== zone.id);
+    const fallbackId = remaining[0].id;
+    const nextNodeZones: Record<string, string> = {};
+    for (const [nId, zId] of Object.entries(prev.nodeZones)) {
+      nextNodeZones[nId] = zId === zone.id ? fallbackId : zId;
+    }
+    const nextConfig: CoverageZonesConfig = { zones: remaining, nodeZones: nextNodeZones };
+    this.persistZonesConfig(nextConfig, `Zona "${zoneDisplayName(zone)}" eliminada.`);
+    if (this.selectedZoneId() === zone.id) {
+      this.selectZone('ALL');
+    }
+    this.zoneModalOpen.set(false);
+    this.editingZone.set(null);
+  }
+
+  private persistZonesConfig(config: CoverageZonesConfig, successMessage?: string): void {
+    const tenant = this.tenantService.tenant();
+    const slug = tenant?.slug ?? this.auth.tenantSlug();
+    const clean = cacheCoverageZones(slug, config);
+    this.zonesConfig.set(clean);
+
+    const role = this.auth.role();
+    const canSyncBackend = role === 'SUPER_ADMIN' || role === 'ADMIN_ISP';
+    const targetMod = canSyncBackend ? pickNetworkConfigModule(tenant) : null;
+
+    if (tenant && targetMod) {
+      this.savingZone.set(true);
+      const nextModConfig = { ...(targetMod.config ?? {}), coverageConfig: clean };
+      this.authApi
+        .updateModule(tenant.id, targetMod.moduleKey, {
+          enabled: targetMod.enabled,
+          config: nextModConfig,
+        })
+        .subscribe({
+          next: (updated) => {
+            this.savingZone.set(false);
+            this.tenantService.replaceTenant(updated);
+            if (successMessage) {
+              this.toast.success(successMessage);
+            }
+          },
+          error: () => {
+            this.savingZone.set(false);
+            if (successMessage) {
+              this.toast.success(successMessage);
+            }
+          },
+        });
+    } else if (successMessage) {
+      this.toast.success(successMessage);
+    }
+  }
+
+  private computeNextNapName(zoneId: string): string {
+    const cfg = this.zonesConfig();
+    const napsInZone = this.nodes
+      .value()
+      .filter((n) => n.type === 'NAP' && resolveNodeZoneId(n.id, cfg) === zoneId);
+    return computeNextNapBoxName(napsInZone);
   }
 
   protected nodeName(nodeId: string): string {
@@ -768,7 +1082,8 @@ export class CoverageComponent {
     }
     const list = this.filtered();
     if (list.length === 0) {
-      this.map.setView(DEFAULT_CENTER, DEFAULT_ZOOM);
+      const zone = this.activeZone() ?? this.defaultZone();
+      this.map.setView([zone.latitude, zone.longitude], zone.zoom);
       return;
     }
     if (list.length === 1) {
@@ -788,15 +1103,19 @@ export class CoverageComponent {
       return;
     }
     const picked = this.pickedCoords();
+    const targetZone = this.activeZone() ?? this.defaultZone();
+    const autoName = this.computeNextNapName(targetZone.id);
+    this.lastAutoNodeName = autoName;
     this.editing.set(null);
     this.selectedNodeType.set('NAP');
     this.selectedNapCapacity.set(8);
     this.form.reset({
-      name: '',
+      name: autoName,
       type: 'NAP',
+      zoneId: targetZone.id,
       napCapacity: 8,
-      latitude: lat ?? picked?.lat ?? DEFAULT_CENTER[0],
-      longitude: lon ?? picked?.lon ?? DEFAULT_CENTER[1],
+      latitude: lat ?? picked?.lat ?? targetZone.latitude,
+      longitude: lon ?? picked?.lon ?? targetZone.longitude,
       status: 'ACTIVE',
     });
     this.modalOpen.set(true);
@@ -807,12 +1126,14 @@ export class CoverageComponent {
       return;
     }
     const cap = (node.napCapacity ?? 8) as NapCapacity;
+    this.lastAutoNodeName = '';
     this.editing.set(node);
     this.selectedNodeType.set(node.type);
     this.selectedNapCapacity.set(cap);
     this.form.reset({
       name: node.name,
       type: node.type,
+      zoneId: this.nodeZoneId(node.id),
       napCapacity: cap,
       latitude: node.latitude,
       longitude: node.longitude,
@@ -824,6 +1145,37 @@ export class CoverageComponent {
   protected onNodeTypeChange(type: NodeType): void {
     this.selectedNodeType.set(type);
     this.form.controls.type.setValue(type);
+    if (!this.editing()) {
+      const currentName = this.form.controls.name.value.trim();
+      if (type === 'NAP') {
+        if (!currentName || currentName === this.lastAutoNodeName) {
+          const nextName = this.computeNextNapName(this.form.controls.zoneId.value || this.defaultZone().id);
+          this.lastAutoNodeName = nextName;
+          this.form.controls.name.setValue(nextName);
+        }
+      } else if (currentName === this.lastAutoNodeName) {
+        this.lastAutoNodeName = '';
+        this.form.controls.name.setValue('');
+      }
+    }
+  }
+
+  protected onNodeZoneChange(zoneId: string): void {
+    this.form.controls.zoneId.setValue(zoneId);
+    if (!this.editing()) {
+      const zone = this.zones().find((z) => z.id === zoneId);
+      if (zone && !this.pickedCoords()) {
+        this.form.patchValue({ latitude: zone.latitude, longitude: zone.longitude });
+      }
+      if (this.selectedNodeType() === 'NAP') {
+        const currentName = this.form.controls.name.value.trim();
+        if (!currentName || currentName === this.lastAutoNodeName) {
+          const nextName = this.computeNextNapName(zoneId);
+          this.lastAutoNodeName = nextName;
+          this.form.controls.name.setValue(nextName);
+        }
+      }
+    }
   }
 
   protected setNapCapacity(cap: NapCapacity): void {
@@ -921,7 +1273,6 @@ export class CoverageComponent {
       .subscribe({
         next: (updated) => {
           this.saving.set(false);
-          this.skipNextAutoFit = true;
           this.nodes.update((list) => list.map((n) => (n.id === updated.id ? updated : n)));
           this.relocatingNodeId.set(null);
           this.relocateCoords.set(null);
@@ -940,9 +1291,9 @@ export class CoverageComponent {
     if (!this.canFiberLinks()) {
       return;
     }
-    const all = this.nodes.value();
+    const all = this.zoneNodes();
     if (all.length < 2) {
-      this.toast.error('Registra al menos 2 nodos para trazar una conexion de fibra optica.');
+      this.toast.error('Registra al menos 2 nodos en esta zona para trazar una conexion de fibra optica.');
       return;
     }
     this.editingLink.set(null);
@@ -1166,6 +1517,8 @@ export class CoverageComponent {
     this.linkModalOpen.set(false);
     this.editingLink.set(null);
     this.deletingLink.set(null);
+    this.zoneModalOpen.set(false);
+    this.editingZone.set(null);
   }
 
   protected save(): void {
@@ -1201,6 +1554,14 @@ export class CoverageComponent {
         this.modalOpen.set(false);
         this.editing.set(null);
         this.pickedCoords.set(null);
+        const prevZones = this.zonesConfig();
+        const assignedZone = raw.zoneId || this.defaultZone().id;
+        if (prevZones.nodeZones[node.id] !== assignedZone) {
+          this.persistZonesConfig({
+            zones: prevZones.zones,
+            nodeZones: { ...prevZones.nodeZones, [node.id]: assignedZone },
+          });
+        }
         const capInfo = node.type === 'NAP' && node.napCapacity ? ` (1x${node.napCapacity})` : '';
         this.toast.success(
           current
@@ -1283,6 +1644,12 @@ export class CoverageComponent {
       next: () => {
         this.saving.set(false);
         this.deleting.set(null);
+        const prevZones = this.zonesConfig();
+        if (prevZones.nodeZones[node.id]) {
+          const nextNodeZones = { ...prevZones.nodeZones };
+          delete nextNodeZones[node.id];
+          this.persistZonesConfig({ zones: prevZones.zones, nodeZones: nextNodeZones });
+        }
         this.toast.success(`Nodo "${node.name}" eliminado.`);
         this.nodes.reload();
         this.fiberLinks.reload();
@@ -1375,6 +1742,13 @@ export class CoverageComponent {
         return;
       }
       this.pickedCoords.set({ lat, lon });
+    });
+
+    map.on('zoomend', () => {
+      this.hasInitialFit = true;
+    });
+    map.on('dragend', () => {
+      this.hasInitialFit = true;
     });
 
     const onHostClick = (ev: MouseEvent) => {
@@ -1722,7 +2096,7 @@ export class CoverageComponent {
       if (isRelocating) {
         marker.on('drag', (e) => {
           const pos = e.target.getLatLng();
-          this.renderFiberLinks(this.fiberLinks.value(), this.nodesById(), null, {
+          this.renderFiberLinks(this.zoneFiberLinks(), this.nodesById(), null, {
             nodeId: node.id,
             lat: pos.lat,
             lon: pos.lng,
@@ -1765,18 +2139,31 @@ export class CoverageComponent {
       }
     }
 
-    if (relocateOverride || this.skipNextAutoFit) {
-      this.skipNextAutoFit = false;
+    // Solo ajusta el zoom automaticamente en la carga inicial o al cambiar de zona/municipio.
+    // Asi el zoom elegido por el usuario NUNCA vuelve a un tamano predeterminado tras unos segundos.
+    if (relocateOverride) {
       return;
     }
-
+    const shouldAutoFit = !this.hasInitialFit || this.allowAutoFitOnce;
+    if (!shouldAutoFit) {
+      return;
+    }
     if (list.length === 1) {
+      this.hasInitialFit = true;
+      this.allowAutoFitOnce = false;
       this.map.setView([list[0].latitude, list[0].longitude], 16);
     } else if (list.length > 1) {
+      this.hasInitialFit = true;
+      this.allowAutoFitOnce = false;
       this.map.fitBounds(
         list.map((n) => [n.latitude, n.longitude] as [number, number]),
         { padding: [40, 40], maxZoom: 17 },
       );
+    } else if (this.allowAutoFitOnce) {
+      const zone = this.activeZone() ?? this.defaultZone();
+      this.hasInitialFit = true;
+      this.allowAutoFitOnce = false;
+      this.map.setView([zone.latitude, zone.longitude], zone.zoom);
     }
   }
 

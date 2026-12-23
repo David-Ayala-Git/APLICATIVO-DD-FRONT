@@ -1448,9 +1448,40 @@ tr:hover .avatar-sm,
 .coverage-map-body.is-collapsed {
   display: none;
 }
-.grid-2-1.has-fullpage-map {
+.grid-2-1.has-fullpage-map,
+.coverage-map-stage.has-fullpage-map {
   animation: none !important;
   transform: none !important;
+}
+.coverage-zones-bar {
+  gap: 0.45rem;
+}
+.coverage-zone-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+}
+.coverage-zone-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  background: rgba(15, 23, 42, 0.12);
+}
+.btn-grad .coverage-zone-count {
+  background: rgba(255, 255, 255, 0.24);
+  color: #fff;
+}
+.coverage-zone-edit-btn {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  font-size: 0.72rem;
 }
 .coverage-map-card.is-map-fullpage {
   position: fixed;
@@ -1515,7 +1546,7 @@ tr:hover .avatar-sm,
 }
 .coverage-map-leaflet {
   width: 100%;
-  height: clamp(320px, 50vw, 460px);
+  height: clamp(500px, 74dvh, 800px);
   border-radius: 0 0 14px 14px;
   z-index: 1;
 }
@@ -1999,7 +2030,20 @@ tr:hover .avatar-sm,
     justify-content: center;
   }
   .coverage-map-leaflet {
-    height: clamp(280px, 56dvh, 420px);
+    height: clamp(420px, 66dvh, 620px);
+  }
+  .coverage-zones-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding: 0.55rem 0.85rem;
+  }
+  .coverage-zones-bar::-webkit-scrollbar {
+    display: none;
+  }
+  .coverage-zones-bar > * {
+    flex-shrink: 0;
   }
   .coverage-map-card.is-map-fullpage .coverage-map-header {
     padding: 0.65rem 0.85rem;
