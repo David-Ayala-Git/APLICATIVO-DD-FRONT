@@ -75,6 +75,8 @@ const NODE_ICONS: Record<UiNodeType, string> = {
 const NODE_IMAGES: Partial<Record<UiNodeType, string>> = {
   NAP: 'node-nap.svg',
   MUFLA: 'node-mufla.svg',
+  OLT_SITE: 'node-olt.svg',
+  TOWER: 'node-tower.svg',
 };
 
 const NODE_COLORS: Record<UiNodeType, string> = {

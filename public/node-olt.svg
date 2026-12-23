@@ -1,0 +1,123 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <!-- Tapa superior metalica negra en perspectiva 3D -->
+    <linearGradient id="oltTop" x1="64" y1="30" x2="64" y2="56" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#374151"/>
+      <stop offset="55%" stop-color="#1f242d"/>
+      <stop offset="100%" stop-color="#0f131a"/>
+    </linearGradient>
+
+    <!-- Panel frontal morado / indigo caracteristico de C-DATA OLT -->
+    <linearGradient id="oltFace" x1="6" y1="54" x2="122" y2="90" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#7c6ee6"/>
+      <stop offset="35%" stop-color="#6b5fd2"/>
+      <stop offset="72%" stop-color="#6256c8"/>
+      <stop offset="100%" stop-color="#5549b8"/>
+    </linearGradient>
+
+    <!-- Brillo metalico de puertos RJ45 -->
+    <linearGradient id="portMetal" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f1f5f9"/>
+      <stop offset="55%" stop-color="#cbd5e1"/>
+      <stop offset="100%" stop-color="#94a3b8"/>
+    </linearGradient>
+
+    <!-- Pantalla OLED negra -->
+    <linearGradient id="oledScreen" x1="26" y1="62" x2="43" y2="75" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#05070b"/>
+      <stop offset="70%" stop-color="#111827"/>
+      <stop offset="100%" stop-color="#1e293b"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Sombra sutil inferior del chasis -->
+  <ellipse cx="64" cy="96" rx="56" ry="4.5" fill="#0f172a" opacity="0.22"/>
+
+  <!-- Chasis superior negro 3D (trapezoide con profundidad) -->
+  <path d="M22 36 L106 36 L122 55 L6 55 Z" fill="url(#oltTop)" stroke="#090c10" stroke-width="1.6" stroke-linejoin="round"/>
+  <!-- Borde luminoso sutil del bisel superior -->
+  <line x1="23" y1="37.2" x2="105" y2="37.2" stroke="#64748b" stroke-width="0.9" opacity="0.6"/>
+  <!-- Tornillos / remaches en el borde superior -->
+  <g fill="#090c10" opacity="0.75">
+    <rect x="44" y="52.5" width="4" height="2" rx="0.6"/>
+    <rect x="78" y="52.5" width="4" height="2" rx="0.6"/>
+  </g>
+
+  <!-- Marco negro exterior del panel frontal 1U -->
+  <rect x="5.5" y="54.5" width="117" height="36" rx="2.5" fill="#0d1117" stroke="#090c10" stroke-width="1.5"/>
+
+  <!-- Caratula frontal morada C-DATA -->
+  <rect x="7.5" y="56.5" width="113" height="32" rx="1.4" fill="url(#oltFace)"/>
+  <!-- Brillo superior sutil sobre la caratula -->
+  <rect x="7.5" y="56.5" width="113" height="4.5" rx="1" fill="#ffffff" opacity="0.14"/>
+
+  <!-- Etiquetas izquierda: OLT y GPON -->
+  <text x="10.2" y="66.8" font-family="system-ui, -apple-system, 'Segoe UI', Arial, sans-serif"
+        font-size="8.8" font-weight="900" letter-spacing="0.3" fill="#ffffff">OLT</text>
+  <text x="10.5" y="85.8" font-family="system-ui, -apple-system, 'Segoe UI', Arial, sans-serif"
+        font-size="5.2" font-weight="800" letter-spacing="0.3" fill="#f1f5f9">GPON</text>
+
+  <!-- Pantalla STATUS MONITOR -->
+  <rect x="30" y="63.5" width="14.8" height="11.5" rx="1.4" fill="url(#oledScreen)" stroke="#334155" stroke-width="0.9"/>
+  <!-- Lineas sutiles encendidas en pantalla -->
+  <line x1="32.2" y1="67.5" x2="41.2" y2="67.5" stroke="#38bdf8" stroke-width="1.1" stroke-linecap="round" opacity="0.85"/>
+  <line x1="32.2" y1="71" x2="38.2" y2="71" stroke="#34d399" stroke-width="1" stroke-linecap="round" opacity="0.75"/>
+  <text x="37.4" y="79.2" text-anchor="middle" font-family="system-ui, Arial, sans-serif"
+        font-size="3.1" font-weight="700" fill="#e2e8f0">STATUS</text>
+
+  <!-- Dos botones circulares de navegacion junto a la pantalla -->
+  <circle cx="48.5" cy="67.2" r="1.4" fill="#111827" stroke="#cbd5e1" stroke-width="0.45"/>
+  <circle cx="48.5" cy="72.4" r="1.4" fill="#111827" stroke="#cbd5e1" stroke-width="0.45"/>
+
+  <!-- Matriz de LEDs de estado (verdes y 1 rojo) -->
+  <g>
+    <circle cx="53.5" cy="70.2" r="1.15" fill="#22c55e" stroke="#14532d" stroke-width="0.35"/>
+    <circle cx="56.5" cy="70.2" r="1.15" fill="#22c55e" stroke="#14532d" stroke-width="0.35"/>
+    <circle cx="59.5" cy="70.2" r="1.15" fill="#22c55e" stroke="#14532d" stroke-width="0.35"/>
+    <circle cx="62.5" cy="70.2" r="1.15" fill="#22c55e" stroke="#14532d" stroke-width="0.35"/>
+
+    <circle cx="53.5" cy="74.2" r="1.15" fill="#22c55e" stroke="#14532d" stroke-width="0.35"/>
+    <circle cx="56.5" cy="74.2" r="1.15" fill="#ef4444" stroke="#7f1d1d" stroke-width="0.35"/>
+    <circle cx="59.5" cy="74.2" r="1.15" fill="#22c55e" stroke="#14532d" stroke-width="0.35"/>
+    <circle cx="62.5" cy="74.2" r="1.15" fill="#22c55e" stroke="#14532d" stroke-width="0.35"/>
+  </g>
+
+  <!-- Puerto optico SFP PON -->
+  <rect x="65.5" y="70" width="8.5" height="9.2" rx="1" fill="#0b0f17" stroke="#cbd5e1" stroke-width="0.9"/>
+  <rect x="67.2" y="71.6" width="5.1" height="5.2" rx="0.5" fill="#1e293b"/>
+  <text x="69.7" y="83.4" text-anchor="middle" font-family="system-ui, Arial, sans-serif"
+        font-size="3.4" font-weight="800" fill="#f8fafc">PON</text>
+
+  <!-- Doble puerto RJ45 GE1 / GE2 -->
+  <rect x="76" y="68.5" width="15" height="10.8" rx="1" fill="url(#portMetal)" stroke="#334155" stroke-width="0.7"/>
+  <!-- GE1 -->
+  <rect x="77.4" y="70.2" width="5.4" height="6.8" rx="0.6" fill="#090c10"/>
+  <rect x="78.8" y="76.2" width="2.6" height="1.6" fill="#090c10"/>
+  <!-- GE2 -->
+  <rect x="84.2" y="70.2" width="5.4" height="6.8" rx="0.6" fill="#090c10"/>
+  <rect x="85.6" y="76.2" width="2.6" height="1.6" fill="#090c10"/>
+  <text x="83.5" y="83.4" text-anchor="middle" font-family="system-ui, Arial, sans-serif"
+        font-size="3.3" font-weight="800" fill="#f8fafc">GE1  GE2</text>
+
+  <!-- Puerto SFP+ 10GE -->
+  <rect x="93" y="70" width="8.5" height="9.2" rx="1" fill="#0b0f17" stroke="#cbd5e1" stroke-width="0.9"/>
+  <rect x="94.7" y="71.6" width="5.1" height="5.2" rx="0.5" fill="#1e293b"/>
+  <text x="97.2" y="83.4" text-anchor="middle" font-family="system-ui, Arial, sans-serif"
+        font-size="3.3" font-weight="800" fill="#f8fafc">10GE</text>
+
+  <!-- Puerto CONSOLE -->
+  <rect x="103.5" y="69" width="8" height="10.2" rx="1" fill="url(#portMetal)" stroke="#334155" stroke-width="0.7"/>
+  <rect x="104.9" y="70.8" width="5.2" height="6.2" rx="0.6" fill="#090c10"/>
+  <text x="107.5" y="83.4" text-anchor="middle" font-family="system-ui, Arial, sans-serif"
+        font-size="2.8" font-weight="700" fill="#e2e8f0">CONS</text>
+
+  <!-- Logo C-DATA (chevron naranja + DATA blanco) arriba a la derecha -->
+  <path d="M104.5 60.5 L101.8 63 L104.5 65.5" stroke="#f97316" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="106" y="64.8" font-family="system-ui, -apple-system, 'Segoe UI', Arial, sans-serif"
+        font-size="4.8" font-weight="900" letter-spacing="0.2" fill="#ffffff">DATA</text>
+
+  <!-- Reset pinhole a la derecha -->
+  <circle cx="116" cy="74.5" r="1.2" fill="#0f172a" stroke="#cbd5e1" stroke-width="0.4"/>
+  <text x="116" y="83.4" text-anchor="middle" font-family="system-ui, Arial, sans-serif"
+        font-size="2.8" font-weight="700" fill="#e2e8f0">RST</text>
+</svg>

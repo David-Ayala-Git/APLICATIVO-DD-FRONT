@@ -1030,13 +1030,38 @@
           <img [src]="previewImg" [alt]="uiTypeLabel(selectedNodeType()).text" />
           <div>
             <div class="cell-main">
-              {{ selectedNodeType() === 'MUFLA' ? 'Mufla de empalme / fusion' : 'Caja NAP de distribucion' }}
+              @switch (selectedNodeType()) {
+                @case ('MUFLA') {
+                  Mufla de empalme / fusion
+                }
+                @case ('NAP') {
+                  Caja NAP de distribucion
+                }
+                @case ('TOWER') {
+                  Torre / antena de telecomunicaciones
+                }
+                @case ('OLT_SITE') {
+                  Sitio de OLT GPON
+                }
+                @default {
+                  {{ uiTypeLabel(selectedNodeType()).text }}
+                }
+              }
             </div>
             <div class="cell-sub">
-              @if (selectedNodeType() === 'MUFLA') {
-                Se mostrara con este icono en el mapa. Documenta abajo las fusiones y derivaciones internas.
-              } @else {
-                Se mostrara con este icono en el mapa. Selecciona el hilo de fibra fusionado y notas adicionales.
+              @switch (selectedNodeType()) {
+                @case ('MUFLA') {
+                  Se mostrara con este icono en el mapa. Documenta abajo las fusiones y derivaciones internas.
+                }
+                @case ('NAP') {
+                  Se mostrara con este icono en el mapa. Selecciona el hilo de fibra fusionado y notas adicionales.
+                }
+                @case ('TOWER') {
+                  Se mostrara con este icono vectorial de torre en el mapa, tabla y vista detallada.
+                }
+                @case ('OLT_SITE') {
+                  Se mostrara con este icono vectorial de OLT GPON en el mapa, tabla y vista detallada.
+                }
               }
             </div>
           </div>
@@ -1055,7 +1080,11 @@
                 ? 'CAJA 001'
                 : selectedNodeType() === 'MUFLA'
                   ? 'MUFLA 001'
-                  : 'POP-01 Centro'
+                  : selectedNodeType() === 'TOWER'
+                    ? 'TORRE-01 Mirador'
+                    : selectedNodeType() === 'OLT_SITE'
+                      ? 'OLT-01 Principal'
+                      : 'POP-01 Centro'
             "
           />
           @if (form.controls.name.touched && form.controls.name.invalid) {
