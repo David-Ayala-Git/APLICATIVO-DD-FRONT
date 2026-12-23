@@ -79,6 +79,7 @@ describe('coverage-zones', () => {
         nodeZones: { 'n-1': 'samaniego', 'n-2': 'inexistente' },
         nodeMeta: {
           'm-1': { kind: 'MUFLA', fusionNotes: 'Hilo 1 Azul -> CAJA 001' },
+          'a-1': { kind: 'ANTENNA' },
           'nap-1': { strandCount: 24, strandNumber: 14, fusionNotes: 'Derivacion a CAJA 002' },
         },
         linkMeta: {
@@ -90,6 +91,7 @@ describe('coverage-zones', () => {
       expect(resolveNodeZoneId('n-1', cfg)).toBe('samaniego');
       expect(resolveNodeZoneId('n-2', cfg)).toBe(DEFAULT_COVERAGE_ZONE.id);
       expect(cfg.nodeMeta['m-1']).toEqual({ kind: 'MUFLA', fusionNotes: 'Hilo 1 Azul -> CAJA 001' });
+      expect(cfg.nodeMeta['a-1']).toEqual({ kind: 'ANTENNA' });
       expect(cfg.nodeMeta['nap-1']).toEqual({
         strandCount: 24,
         strandNumber: 14,

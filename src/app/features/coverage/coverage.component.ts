@@ -62,7 +62,7 @@ import { normalize } from '../../shared/format';
 import { nodeStatusLabel, nodeTypeLabel } from '../../shared/labels';
 import { paginate } from '../../shared/pagination';
 
-type UiNodeType = NodeType | 'MUFLA';
+type UiNodeType = NodeType | 'MUFLA' | 'ANTENNA';
 
 const NODE_ICONS: Record<UiNodeType, string> = {
   POP: 'fas fa-tower-broadcast',
@@ -70,6 +70,7 @@ const NODE_ICONS: Record<UiNodeType, string> = {
   MUFLA: 'fas fa-capsules',
   OLT_SITE: 'fas fa-satellite-dish',
   TOWER: 'fas fa-broadcast-tower',
+  ANTENNA: 'fas fa-wifi',
 };
 
 const NODE_IMAGES: Partial<Record<UiNodeType, string>> = {
@@ -77,6 +78,7 @@ const NODE_IMAGES: Partial<Record<UiNodeType, string>> = {
   MUFLA: 'node-mufla.svg',
   OLT_SITE: 'node-olt.svg',
   TOWER: 'node-tower.svg',
+  ANTENNA: 'node-antenna.svg',
 };
 
 const NODE_COLORS: Record<UiNodeType, string> = {
@@ -85,6 +87,7 @@ const NODE_COLORS: Record<UiNodeType, string> = {
   MUFLA: '#ea580c',
   OLT_SITE: '#2563eb',
   TOWER: '#d97706',
+  ANTENNA: '#0284c7',
 };
 
 const NAP_OCCUPANCY_COLORS: Record<NapOccupancyStatus, string> = {
@@ -341,7 +344,8 @@ export class CoverageComponent {
     { value: 'NAP', text: 'Caja NAP' },
     { value: 'MUFLA', text: 'Mufla (empalme de fibra)' },
     { value: 'OLT_SITE', text: 'Sitio de OLT' },
-    { value: 'TOWER', text: 'Torre / antena' },
+    { value: 'TOWER', text: 'Torre' },
+    { value: 'ANTENNA', text: 'Antena' },
   ];
 
   protected readonly fiberStrandCounts = FIBER_STRAND_COUNTS;
@@ -1060,7 +1064,11 @@ export class CoverageComponent {
   }
 
   protected nodeKind(node: NetworkNode): UiNodeType {
-    return this.zonesConfig().nodeMeta[node.id]?.kind === 'MUFLA' ? 'MUFLA' : node.type;
+    const kind = this.zonesConfig().nodeMeta[node.id]?.kind;
+    if (kind === 'MUFLA' || kind === 'ANTENNA') {
+      return kind;
+    }
+    return node.type;
   }
 
   protected nodeImage(kind: UiNodeType): string | null {
@@ -1070,6 +1078,9 @@ export class CoverageComponent {
   protected uiTypeLabel(kind: UiNodeType): { text: string; badge: string } {
     if (kind === 'MUFLA') {
       return { text: 'Mufla', badge: 'badge-warning' };
+    }
+    if (kind === 'ANTENNA') {
+      return { text: 'Antena', badge: 'badge-info' };
     }
     return nodeTypeLabel(kind);
   }
@@ -1847,8 +1858,10 @@ export class CoverageComponent {
     }
     const raw = this.form.getRawValue();
     const uiType = raw.type;
-    // dd_ms_network solo conoce el enum POP|NAP|OLT_SITE|TOWER; Mufla se guarda como POP + meta kind='MUFLA'
-    const backendType: NodeType = uiType === 'MUFLA' ? 'POP' : uiType;
+    // dd_ms_network solo conoce el enum POP|NAP|OLT_SITE|TOWER;
+    // Mufla se guarda como POP + meta kind='MUFLA' y Antena como TOWER + meta kind='ANTENNA'
+    const backendType: NodeType =
+      uiType === 'MUFLA' ? 'POP' : uiType === 'ANTENNA' ? 'TOWER' : uiType;
     const napCapacity = uiType === 'NAP' ? (Number(raw.napCapacity) as NapCapacity) : null;
     const current = this.editing();
     this.saving.set(true);
@@ -1886,6 +1899,8 @@ export class CoverageComponent {
           if (notes) {
             nextMeta.fusionNotes = notes;
           }
+        } else if (uiType === 'ANTENNA') {
+          nextMeta.kind = 'ANTENNA';
         } else if (uiType === 'NAP') {
           const strandNum = this.selectedNapStrandNumber();
           if (strandNum) {

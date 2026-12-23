@@ -94,7 +94,7 @@ const NODE_TYPE: Record<string, Label> = {
   POP: { text: 'POP / nodo', badge: 'badge-violet' },
   NAP: { text: 'Caja NAP', badge: 'badge-info' },
   OLT_SITE: { text: 'Sitio OLT', badge: 'badge-violet' },
-  TOWER: { text: 'Torre / antena', badge: 'badge-warning' },
+  TOWER: { text: 'Torre', badge: 'badge-warning' },
 };
 export const nodeTypeLabel = (v?: string | null) => lookup(NODE_TYPE, v);
 

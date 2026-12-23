@@ -1,0 +1,115 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <!-- Panel reflector izquierdo -->
+    <linearGradient id="lbeLeft" x1="8" y1="22" x2="48" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f1f5f9"/>
+      <stop offset="45%" stop-color="#e2e8f0"/>
+      <stop offset="85%" stop-color="#f8fafc"/>
+      <stop offset="100%" stop-color="#cbd5e1"/>
+    </linearGradient>
+
+    <!-- Panel reflector central -->
+    <linearGradient id="lbeCenter" x1="42" y1="18" x2="88" y2="110" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#e8edf3"/>
+      <stop offset="35%" stop-color="#f8fafc"/>
+      <stop offset="72%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#dbe3ec"/>
+    </linearGradient>
+
+    <!-- Panel reflector derecho -->
+    <linearGradient id="lbeRight" x1="80" y1="14" x2="120" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f1f5f9"/>
+      <stop offset="42%" stop-color="#f8fafc"/>
+      <stop offset="82%" stop-color="#e2e8f0"/>
+      <stop offset="100%" stop-color="#cbd5e1"/>
+    </linearGradient>
+
+    <!-- Brazo del feedhorn -->
+    <linearGradient id="lbeFeed" x1="40" y1="54" x2="72" y2="76" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="42%" stop-color="#e2e8f0"/>
+      <stop offset="78%" stop-color="#94a3b8"/>
+      <stop offset="100%" stop-color="#cbd5e1"/>
+    </linearGradient>
+
+    <!-- Cara frontal del feedhorn -->
+    <linearGradient id="lbeFeedFace" x1="38" y1="53" x2="54" y2="71" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="100%" stop-color="#e2e8f0"/>
+    </linearGradient>
+
+    <!-- Patron de micro-perforaciones del plato reflector -->
+    <pattern id="lbeDots" width="3.6" height="3.6" patternUnits="userSpaceOnUse">
+      <circle cx="1.8" cy="1.8" r="0.62" fill="#94a3b8" opacity="0.52"/>
+    </pattern>
+  </defs>
+
+  <!-- Borde exterior trasero 3D derecho (espesor del plato) -->
+  <path d="M100 13 C114 14 121 24 122 39 L123 89 C122 103 113 112 98 113 L18 113 C12 113 9 109 8 103 L100 13 Z"
+        fill="#94a3b8"/>
+
+  <!-- === PANEL IZQUIERDO === -->
+  <path d="M44 21.5 L21 22.2 C10.5 22.8 5.5 31.5 6.8 44.5 L8.8 66 L7 94 C6.6 105.5 13 111.8 24 111.8 L43.5 111.8 C47.5 85 47.8 49 44 21.5 Z"
+        fill="url(#lbeLeft)" stroke="#64748b" stroke-width="1.35" stroke-linejoin="round"/>
+  <!-- Rejillas microperforadas izquierda (2 columnas) -->
+  <path d="M15 34 C12.5 39 12.5 47 13.5 65 C14 82 13 96 15.5 103 L24.5 103 C22.5 92 22.5 76 22 65 C21.5 52 22 41 23.5 34 Z"
+        fill="url(#lbeDots)"/>
+  <path d="M27.5 31.5 C25.5 39 25.5 52 26 65 C26.5 80 26 95 27.5 103 L37.5 103 C36.2 91 36.4 76 36.2 65 C36 51 35.8 39 36.8 31.5 Z"
+        fill="url(#lbeDots)"/>
+
+  <!-- === PANEL CENTRAL === -->
+  <path d="M44.5 21.5 L84.5 17.8 C89.2 47 89.2 84 85 111.8 L44 111.8 C48.2 84 48.2 48.5 44.5 21.5 Z"
+        fill="url(#lbeCenter)" stroke="#64748b" stroke-width="1.35" stroke-linejoin="round"/>
+
+  <!-- === PANEL DERECHO === -->
+  <path d="M85 17.8 L101.5 15.2 C113.5 14 120.5 23 121.2 38 L122 87 C121.5 102.5 113 111.8 98.5 111.8 L85.5 111.8 C89.8 84 89.6 47 85 17.8 Z"
+        fill="url(#lbeRight)" stroke="#64748b" stroke-width="1.35" stroke-linejoin="round"/>
+  <!-- Rejillas microperforadas derecha (2 columnas) -->
+  <path d="M92.5 24 C94.2 36 95 52 95 66 C95 81 94 94 92 103 L103 103 C105 93 105.5 79 105.5 66 C105.5 51 104.5 36 102.5 24 Z"
+        fill="url(#lbeDots)"/>
+  <path d="M106 23.5 C108 35 109 51 109 66 C109 80 108 93 106 102.5 L114.5 102.5 C116.2 92 117 79 117 66 C117 51 116 36 113.5 25.5 Z"
+        fill="url(#lbeDots)"/>
+
+  <!-- Costuras / ranuras 3D entre los 3 paneles -->
+  <path d="M44.3 21.5 C48.2 49 48 84 43.8 111.8" stroke="#475569" stroke-width="1.4" opacity="0.65"/>
+  <path d="M84.8 17.8 C89.5 47 89.5 84 85.2 111.8" stroke="#475569" stroke-width="1.4" opacity="0.65"/>
+
+  <!-- Ranuras horizontales superior e inferior de acople en panel central -->
+  <rect x="65" y="45.5" width="7.2" height="1.8" rx="0.9" fill="#64748b"/>
+  <rect x="65" y="84.5" width="7.2" height="2" rx="1" fill="#64748b"/>
+
+  <!-- Emblema U metalico inferior en el panel central -->
+  <path d="M65.8 94.5 L65.8 99.2 C65.8 101.2 67.3 102.4 69 102.4 C70.7 102.4 72.2 101.2 72.2 99.2 L72.2 94.5 L70.2 94.5 L70.2 99 C70.2 99.9 69.7 100.5 69 100.5 C68.3 100.5 67.8 99.9 67.8 99 L67.8 94.5 Z"
+        fill="#94a3b8"/>
+
+  <!-- Base cuadrada redondeada del soporte del feedhorn -->
+  <rect x="57" y="54.5" width="23.5" height="22.5" rx="6" fill="#e2e8f0" stroke="#94a3b8" stroke-width="1.1"/>
+  <!-- Sombra proyectada por el brazo del feedhorn -->
+  <path d="M44 70 L72 74 L76 68 L58 65 Z" fill="#475569" opacity="0.28"/>
+
+  <!-- Brazo central del feedhorn saliendo hacia adelante-izquierda -->
+  <path d="M54 55.5 L73 61 C75.2 61.8 75.8 66.8 73.5 69.2 L52.5 69.8 Z"
+        fill="url(#lbeFeed)" stroke="#64748b" stroke-width="1.1" stroke-linejoin="round"/>
+  <!-- Aleta inferior del brazo feedhorn -->
+  <path d="M48 69.5 L72 72.2 L71.5 68.2 L52 66.8 Z" fill="#94a3b8" stroke="#64748b" stroke-width="0.9"/>
+
+  <!-- LEDs verdes de intensidad de senal en el costado del brazo -->
+  <g>
+    <circle cx="62.2" cy="63.4" r="0.95" fill="#22c55e"/>
+    <circle cx="64.6" cy="63.9" r="0.95" fill="#22c55e"/>
+    <circle cx="67.0" cy="64.4" r="0.95" fill="#22c55e"/>
+    <circle cx="69.4" cy="64.9" r="0.85" fill="#4ade80" opacity="0.75"/>
+  </g>
+
+  <!-- Cabeza frontal cuadrada redondeada del feedhorn -->
+  <path d="M39.5 54.5 C39.5 52.8 40.9 51.8 42.8 51.8 L53.5 51.8 C55.6 51.8 57 53.2 57 55.2 L57 67.2 C57 69.2 55.4 70.5 53.2 70.5 L42.4 70.2 C40.6 70.1 39.5 68.8 39.5 67 Z"
+        fill="#cbd5e1" stroke="#64748b" stroke-width="1.2"/>
+  <rect x="40.2" y="52.6" width="14.6" height="16.2" rx="3" fill="url(#lbeFeedFace)" stroke="#94a3b8" stroke-width="0.9"/>
+  <!-- Emblema U grabado en la cara frontal del feedhorn -->
+  <path d="M45.2 57.6 L45.2 61.5 C45.2 63.1 46.3 64.1 47.7 64.1 C49.1 64.1 50.2 63.1 50.2 61.5 L50.2 57.6 L48.8 57.6 L48.8 61.4 C48.8 62.1 48.3 62.6 47.7 62.6 C47.1 62.6 46.6 62.1 46.6 61.4 L46.6 57.6 Z"
+        fill="#94a3b8"/>
+
+  <!-- Brillo superior blanco del borde del plato -->
+  <path d="M21 23 L84.5 18.8 L101 16.2 C110 15.5 117 20.5 119.5 31"
+        stroke="#ffffff" stroke-width="1.4" opacity="0.85" stroke-linecap="round"/>
+</svg>

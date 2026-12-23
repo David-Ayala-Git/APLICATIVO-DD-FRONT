@@ -1038,7 +1038,10 @@
                   Caja NAP de distribucion
                 }
                 @case ('TOWER') {
-                  Torre / antena de telecomunicaciones
+                  Torre de telecomunicaciones
+                }
+                @case ('ANTENNA') {
+                  Antena de radioenlace / CPE
                 }
                 @case ('OLT_SITE') {
                   Sitio de OLT GPON
@@ -1058,6 +1061,9 @@
                 }
                 @case ('TOWER') {
                   Se mostrara con este icono vectorial de torre en el mapa, tabla y vista detallada.
+                }
+                @case ('ANTENNA') {
+                  Se mostrara con este icono vectorial de antena en el mapa, tabla y vista detallada.
                 }
                 @case ('OLT_SITE') {
                   Se mostrara con este icono vectorial de OLT GPON en el mapa, tabla y vista detallada.
@@ -1082,9 +1088,11 @@
                   ? 'MUFLA 001'
                   : selectedNodeType() === 'TOWER'
                     ? 'TORRE-01 Mirador'
-                    : selectedNodeType() === 'OLT_SITE'
-                      ? 'OLT-01 Principal'
-                      : 'POP-01 Centro'
+                    : selectedNodeType() === 'ANTENNA'
+                      ? 'ANTENA-01 Enlace'
+                      : selectedNodeType() === 'OLT_SITE'
+                        ? 'OLT-01 Principal'
+                        : 'POP-01 Centro'
             "
           />
           @if (form.controls.name.touched && form.controls.name.invalid) {

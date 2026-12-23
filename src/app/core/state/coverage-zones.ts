@@ -58,8 +58,8 @@ export interface FiberTubeGroup {
 }
 
 export interface CoverageNodeMeta {
-  /** Distingue nodos tipo Mufla (guardados en dd_ms_network como POP para compatibilidad de enum). */
-  kind?: 'MUFLA';
+  /** Distingue subtipos extendidos (Mufla guardada como POP y Antena guardada como TOWER en dd_ms_network). */
+  kind?: 'MUFLA' | 'ANTENNA';
   /** Descripcion de fusiones / empalmes dentro de la Mufla o Caja NAP. */
   fusionNotes?: string;
   /** Capacidad del cable de fibra asociado a la Caja NAP (4, 6, 8, 12, 24, 48 o 96 hilos). */
@@ -186,8 +186,8 @@ function sanitizeNodeMeta(raw: Partial<CoverageNodeMeta> | null | undefined): Co
     return null;
   }
   const out: CoverageNodeMeta = {};
-  if (raw.kind === 'MUFLA') {
-    out.kind = 'MUFLA';
+  if (raw.kind === 'MUFLA' || raw.kind === 'ANTENNA') {
+    out.kind = raw.kind;
   }
   if (typeof raw.fusionNotes === 'string' && raw.fusionNotes.trim()) {
     out.fusionNotes = raw.fusionNotes.trim();
