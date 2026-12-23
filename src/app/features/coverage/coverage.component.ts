@@ -2487,11 +2487,12 @@ export class CoverageComponent {
       // Contorno sutil para contraste sobre satelite o relieve
       L.polyline(coords, {
         color: '#ffffff',
-        weight: (isLos ? 3.5 : meta.weight) + 3,
-        opacity: isLos ? 0.55 : 0.65,
+        weight: isLos ? 2.8 : meta.weight + 3,
+        opacity: isLos ? 0.38 : 0.65,
         lineCap: 'round',
         lineJoin: 'round',
-        ...(isLos ? { dashArray: '10 6' } : {}),
+        interactive: false,
+        ...(isLos ? { dashArray: '7 5' } : {}),
       }).addTo(this.fiberLayer);
 
       if (isLos) {
@@ -2506,9 +2507,9 @@ export class CoverageComponent {
           : '';
         L.polyline(coords, {
           color,
-          weight: 3.5,
-          opacity: 0.96,
-          dashArray: '10 6',
+          weight: 1.6,
+          opacity: 0.95,
+          dashArray: '7 5',
           lineCap: 'round',
           lineJoin: 'round',
         })
