@@ -649,18 +649,24 @@
               @for (link of linksPager.items(); track link.id) {
                 <tr>
                   <td class="cell-main">
-                    <span
-                      style="
-                        display: inline-block;
-                        width: 11px;
-                        height: 11px;
-                        border-radius: 50%;
-                        margin-right: 0.45rem;
-                        vertical-align: middle;
-                      "
-                      [style.background]="link.color"
-                    ></span>
-                    {{ link.name || (nodeName(link.fromNodeId) + ' → ' + nodeName(link.toNodeId)) }}
+                    <button
+                      type="button"
+                      class="coverage-detail-trigger"
+                      title="Ver informacion detallada de este trazado"
+                      (click)="openLinkDetail(link)"
+                    >
+                      <span
+                        style="
+                          display: inline-block;
+                          width: 11px;
+                          height: 11px;
+                          border-radius: 50%;
+                          flex-shrink: 0;
+                        "
+                        [style.background]="link.color"
+                      ></span>
+                      <span>{{ link.name || (nodeName(link.fromNodeId) + ' → ' + nodeName(link.toNodeId)) }}</span>
+                    </button>
                   </td>
                   <td>
                     <span class="cell-main">{{ nodeName(link.fromNodeId) }}</span>
@@ -685,6 +691,14 @@
                   </td>
                   <td class="cell-sub">{{ link.createdAt | date: 'dd/MM/yyyy' }}</td>
                   <td class="actions">
+                    <button
+                      type="button"
+                      class="btn btn-ghost btn-icon"
+                      title="Ver detallado"
+                      (click)="openLinkDetail(link)"
+                    >
+                      <i class="fas fa-eye"></i>
+                    </button>
                     @if (leafletReady()) {
                       @if (canFiberLinks()) {
                         <button
@@ -813,7 +827,12 @@
               @for (node of pager.items(); track node.id) {
                 <tr>
                   <td>
-                    <div class="coverage-node-cell">
+                    <button
+                      type="button"
+                      class="coverage-node-cell coverage-detail-trigger"
+                      title="Clic para ver informacion detallada"
+                      (click)="openNodeDetail(node)"
+                    >
                       @if (nodeImage(nodeKind(node)); as img) {
                         <img
                           [src]="img"
@@ -821,7 +840,7 @@
                           class="coverage-node-table-thumb"
                         />
                       }
-                      <div>
+                      <div style="text-align: left">
                         <div class="cell-main">{{ node.name }}</div>
                         @if (zones().length > 1) {
                           <div class="cell-sub">
@@ -829,7 +848,7 @@
                           </div>
                         }
                       </div>
-                    </div>
+                    </button>
                   </td>
                   <td>
                     <span class="badge {{ uiTypeLabel(nodeKind(node)).badge }}">
@@ -896,6 +915,14 @@
                   <td><app-status-badge [label]="statusLabel(node.status)" /></td>
                   <td class="cell-sub">{{ node.createdAt | date: 'dd/MM/yyyy' }}</td>
                   <td class="actions">
+                    <button
+                      type="button"
+                      class="btn btn-ghost btn-icon"
+                      title="Ver detallado"
+                      (click)="openNodeDetail(node)"
+                    >
+                      <i class="fas fa-eye"></i>
+                    </button>
                     @if (node.type === 'NAP' && canNapPorts()) {
                       <button
                         type="button"
@@ -1732,6 +1759,368 @@
           <i class="fas fa-check"></i> {{ editingZone() ? 'Guardar cambios' : 'Crear zona' }}
         }
       </button>
+    </ng-container>
+  </app-modal>
+}
+
+<!-- Modal vista detallada de nodo (Caja NAP, Mufla, POP, OLT, Torre) -->
+@if (detailNode(); as dNode) {
+  <app-modal
+    [title]="'Detalle de ' + uiTypeLabel(nodeKind(dNode)).text + ' — ' + dNode.name"
+    wide
+    (close)="close()"
+  >
+    <div class="coverage-detail-hero">
+      <div class="coverage-detail-visual">
+        @if (nodeImage(nodeKind(dNode)); as dImg) {
+          <img [src]="dImg" [alt]="uiTypeLabel(nodeKind(dNode)).text" class="coverage-detail-svg" />
+        } @else {
+          <div
+            class="coverage-detail-ico"
+            [style.background]="nodeColor(nodeKind(dNode)) + '1f'"
+            [style.color]="nodeColor(nodeKind(dNode))"
+          >
+            <i class="{{ nodeIcon(nodeKind(dNode)) }}"></i>
+          </div>
+        }
+      </div>
+
+      <div class="coverage-detail-meta">
+        <div class="coverage-detail-title">{{ dNode.name }}</div>
+        <div class="row-wrap" style="gap: 0.4rem; margin-top: 0.3rem">
+          <span class="badge {{ uiTypeLabel(nodeKind(dNode)).badge }}">
+            {{ uiTypeLabel(nodeKind(dNode)).text }}
+          </span>
+          @if (dNode.type === 'NAP' && dNode.napCapacity) {
+            <span class="badge badge-gray mono">1x{{ dNode.napCapacity }}</span>
+          }
+          <app-status-badge [label]="statusLabel(dNode.status)" />
+          <span class="badge badge-violet">
+            <i class="fas fa-location-dot"></i> {{ nodeZoneName(dNode.id) }}
+          </span>
+        </div>
+        <div class="coverage-detail-coords">
+          <span class="mono"><i class="fas fa-compass"></i> {{ dNode.latitude }}, {{ dNode.longitude }}</span>
+          <span><i class="fas fa-calendar"></i> Registrado el {{ dNode.createdAt | date: 'dd/MM/yyyy' }}</span>
+        </div>
+      </div>
+    </div>
+
+    @if (dNode.type === 'NAP') {
+      <div class="coverage-detail-grid">
+        <div class="coverage-detail-card">
+          <div class="coverage-detail-card-title">
+            <i class="fas fa-plug"></i> Capacidad y puertos NAP
+          </div>
+          <div class="nap-meter" style="margin-top: 0.35rem">
+            <div class="nap-meter-head">
+              <span class="badge {{ napOccupancyMeta(dNode).badge }}">
+                {{ napOccupancyMeta(dNode).text }}
+              </span>
+              <b class="mono">{{ dNode.usedPorts }} / {{ dNode.napCapacity ?? 8 }} puertos</b>
+            </div>
+            <div class="nap-meter-bar">
+              <span
+                [style.width.%]="napOccupancyMeta(dNode).pct"
+                [style.background]="napOccupancyMeta(dNode).color"
+              ></span>
+            </div>
+          </div>
+          <div class="cell-sub" style="margin-top: 0.45rem">
+            Puertos libres disponibles: <b>{{ dNode.availablePorts }}</b>
+          </div>
+        </div>
+
+        <div class="coverage-detail-card">
+          <div class="coverage-detail-card-title">
+            <i class="fas fa-palette"></i> Hilo de fibra fusionado (TIA-598)
+          </div>
+          @if (nodeStrandSpec(dNode); as strand) {
+            <div class="coverage-detail-strand-box">
+              <span
+                class="coverage-detail-strand-swatch"
+                [style.background]="strand.strandColor.hex"
+                [style.border-color]="strand.strandColor.borderHex ?? strand.strandColor.hex"
+              ></span>
+              <div>
+                <div class="cell-main">{{ strand.label }}</div>
+                <div class="cell-sub">
+                  Cable de <b class="mono">{{ nodeMetaOf(dNode.id)?.strandCount ?? 12 }} Hilos</b>
+                  · Tubo #{{ strand.tubeNumber }} ({{ strand.tubeColor.name }})
+                </div>
+              </div>
+            </div>
+          } @else {
+            <div class="cell-sub" style="margin-top: 0.35rem">
+              Sin hilo de fibra asignado. Pulsa <b>Editar</b> para seleccionar el color del hilo fusionado.
+            </div>
+          }
+        </div>
+      </div>
+
+      @if (nodeMetaOf(dNode.id)?.fusionNotes; as napNotes) {
+        <div class="coverage-detail-card" style="margin-top: 0.75rem">
+          <div class="coverage-detail-card-title">
+            <i class="fas fa-code-merge"></i> Descripcion de fusiones en esta caja
+          </div>
+          <div class="coverage-detail-notes">{{ napNotes }}</div>
+        </div>
+      }
+
+      <div class="coverage-detail-card" style="margin-top: 0.75rem">
+        <div class="coverage-detail-card-title">
+          <i class="fas fa-users"></i> Clientes asignados ({{ dNode.assignments.length }})
+        </div>
+        @if (dNode.assignments.length === 0) {
+          <div class="cell-sub">No hay clientes conectados todavia a esta caja NAP.</div>
+        } @else {
+          <div class="coverage-detail-list">
+            @for (a of dNode.assignments; track a.id) {
+              <div class="coverage-detail-list-row">
+                <span class="badge badge-violet mono">Puerto #{{ a.portNumber }}</span>
+                <div class="flex-1">
+                  <div class="cell-main">{{ clientLabel(a.clientId).name }}</div>
+                  <div class="cell-sub">{{ clientLabel(a.clientId).sub }}</div>
+                </div>
+              </div>
+            }
+          </div>
+        }
+      </div>
+    }
+
+    @if (nodeKind(dNode) === 'MUFLA') {
+      <div class="coverage-detail-card" style="margin-top: 0.75rem">
+        <div class="coverage-detail-card-title">
+          <i class="fas fa-code-merge"></i> Fusiones y empalmes registrados en esta mufla
+        </div>
+        @if (nodeMetaOf(dNode.id)?.fusionNotes; as muflaNotes) {
+          <div class="coverage-detail-notes">{{ muflaNotes }}</div>
+        } @else {
+          <div class="cell-sub">
+            Sin fusiones registradas aun. Pulsa <b>Editar</b> para documentar los tubos, hilos y derivaciones de esta mufla.
+          </div>
+        }
+      </div>
+    }
+
+    <div class="coverage-detail-card" style="margin-top: 0.75rem">
+      <div class="coverage-detail-card-title">
+        <i class="fas fa-bezier-curve"></i> Trazados de fibra conectados ({{ detailNodeLinks().length }})
+      </div>
+      @if (detailNodeLinks().length === 0) {
+        <div class="cell-sub">Este nodo todavia no tiene trazados de fibra conectados.</div>
+      } @else {
+        <div class="coverage-detail-list">
+          @for (connLink of detailNodeLinks(); track connLink.id) {
+            <button
+              type="button"
+              class="coverage-detail-list-row is-clickable"
+              (click)="openLinkDetail(connLink)"
+            >
+              <span
+                class="fiber-strand-dot is-lg"
+                [style.background]="connLink.color"
+                [style.border-color]="connLink.color"
+              ></span>
+              <div class="flex-1" style="text-align: left">
+                <div class="cell-main">
+                  {{ connLink.name || (nodeName(connLink.fromNodeId) + ' → ' + nodeName(connLink.toNodeId)) }}
+                </div>
+                <div class="cell-sub">
+                  {{ nodeName(connLink.fromNodeId) }} &rarr; {{ nodeName(connLink.toNodeId) }}
+                  · {{ formatDistance(linkDistanceMeters(connLink)) }}
+                </div>
+              </div>
+              <span class="badge {{ fiberMeta(connLink.fiberType).badge }}">
+                {{ fiberMeta(connLink.fiberType).text }}
+              </span>
+              <span class="badge badge-gray mono">{{ linkStrandCount(connLink.id) }} Hilos</span>
+              <i class="fas fa-chevron-right" style="color: var(--text-muted); font-size: 0.72rem"></i>
+            </button>
+          }
+        </div>
+      }
+    </div>
+
+    <ng-container modalFooter>
+      <button type="button" class="btn btn-outline" (click)="close()">Cerrar</button>
+      @if (leafletReady()) {
+        <button type="button" class="btn btn-outline" (click)="focusNodeFromDetail(dNode)">
+          <i class="fas fa-location-crosshairs"></i> Ubicar en mapa
+        </button>
+      }
+      @if (dNode.type === 'NAP' && canNapPorts()) {
+        <button type="button" class="btn btn-accent" (click)="openNapPortsFromDetail(dNode)">
+          <i class="fas fa-plug"></i> Gestionar puertos
+        </button>
+      }
+      @if (canEditNode()) {
+        <button appRipple type="button" class="btn btn-grad" (click)="openEditFromDetail(dNode)">
+          <i class="fas fa-pen"></i> Editar
+        </button>
+      }
+    </ng-container>
+  </app-modal>
+}
+
+<!-- Modal vista detallada de trazado de fibra optica -->
+@if (detailLink(); as dLink) {
+  <app-modal title="Detalle del trazado de fibra optica" wide (close)="close()">
+    <div class="coverage-detail-hero">
+      <div class="coverage-detail-visual">
+        <div
+          class="coverage-detail-ico"
+          [style.background]="dLink.color + '22'"
+          [style.color]="dLink.color"
+          [style.border]="'2px solid ' + dLink.color"
+        >
+          <i class="fas fa-bezier-curve"></i>
+        </div>
+      </div>
+
+      <div class="coverage-detail-meta">
+        <div class="coverage-detail-title">
+          {{ dLink.name || (nodeName(dLink.fromNodeId) + ' → ' + nodeName(dLink.toNodeId)) }}
+        </div>
+        <div class="row-wrap" style="gap: 0.4rem; margin-top: 0.3rem">
+          <span class="badge {{ fiberMeta(dLink.fiberType).badge }}">
+            {{ fiberMeta(dLink.fiberType).text }}
+          </span>
+          <span class="badge badge-violet mono">{{ linkStrandCount(dLink.id) }} Hilos</span>
+          <span class="badge badge-gray mono">{{ formatDistance(linkDistanceMeters(dLink)) }}</span>
+        </div>
+        <div class="coverage-detail-coords">
+          <span>
+            <i class="fas fa-route"></i>
+            {{ dLink.waypoints.length === 0 ? 'Linea directa' : (dLink.waypoints.length + ' vertice(s) intermedio(s)') }}
+          </span>
+          <span><i class="fas fa-calendar"></i> Creado el {{ dLink.createdAt | date: 'dd/MM/yyyy' }}</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="coverage-detail-endpoints">
+      @if (detailLinkFromNode(); as fNode) {
+        <button type="button" class="coverage-detail-endpoint" (click)="openNodeDetail(fNode)">
+          <div class="coverage-detail-endpoint-lbl">Nodo origen</div>
+          <div class="coverage-node-cell" style="margin-top: 0.3rem">
+            @if (nodeImage(nodeKind(fNode)); as fImg) {
+              <img [src]="fImg" [alt]="uiTypeLabel(nodeKind(fNode)).text" class="coverage-node-table-thumb" />
+            }
+            <div style="text-align: left">
+              <div class="cell-main">{{ fNode.name }}</div>
+              <div class="cell-sub">{{ uiTypeLabel(nodeKind(fNode)).text }} · {{ nodeZoneName(fNode.id) }}</div>
+            </div>
+          </div>
+          @if (nodeStrandSpec(fNode); as fStrand) {
+            <div class="fiber-strand-chip" style="margin-top: 0.45rem">
+              <span
+                class="fiber-strand-dot"
+                [style.background]="fStrand.strandColor.hex"
+                [style.border-color]="fStrand.strandColor.borderHex ?? fStrand.strandColor.hex"
+              ></span>
+              <span>{{ fStrand.label }}</span>
+            </div>
+          }
+        </button>
+      }
+
+      <div class="coverage-detail-bridge">
+        <span class="coverage-detail-bridge-line" [style.background]="dLink.color"></span>
+        <span class="badge badge-gray mono">{{ formatDistance(linkDistanceMeters(dLink)) }}</span>
+        <i class="fas fa-arrow-right" [style.color]="dLink.color"></i>
+      </div>
+
+      @if (detailLinkToNode(); as tNode) {
+        <button type="button" class="coverage-detail-endpoint" (click)="openNodeDetail(tNode)">
+          <div class="coverage-detail-endpoint-lbl">Nodo destino</div>
+          <div class="coverage-node-cell" style="margin-top: 0.3rem">
+            @if (nodeImage(nodeKind(tNode)); as tImg) {
+              <img [src]="tImg" [alt]="uiTypeLabel(nodeKind(tNode)).text" class="coverage-node-table-thumb" />
+            }
+            <div style="text-align: left">
+              <div class="cell-main">{{ tNode.name }}</div>
+              <div class="cell-sub">{{ uiTypeLabel(nodeKind(tNode)).text }} · {{ nodeZoneName(tNode.id) }}</div>
+            </div>
+          </div>
+          @if (nodeStrandSpec(tNode); as tStrand) {
+            <div class="fiber-strand-chip" style="margin-top: 0.45rem">
+              <span
+                class="fiber-strand-dot"
+                [style.background]="tStrand.strandColor.hex"
+                [style.border-color]="tStrand.strandColor.borderHex ?? tStrand.strandColor.hex"
+              ></span>
+              <span>{{ tStrand.label }}</span>
+            </div>
+          }
+        </button>
+      }
+    </div>
+
+    <div class="coverage-detail-card" style="margin-top: 0.75rem">
+      <div class="coverage-detail-card-title">
+        <i class="fas fa-palette"></i> Codigo de colores TIA-598 del cable ({{ linkStrandCount(dLink.id) }} Hilos · {{ detailLinkTubeGroups().length }} {{ detailLinkTubeGroups().length === 1 ? 'tubo' : 'tubos' }})
+      </div>
+      <div class="coverage-detail-tubes">
+        @for (group of detailLinkTubeGroups(); track group.tubeNumber) {
+          <div class="coverage-detail-tube-row">
+            @if (detailLinkTubeGroups().length > 1) {
+              <div class="coverage-detail-tube-tag">
+                <span
+                  class="fiber-strand-dot"
+                  [style.background]="group.tubeColor.hex"
+                  [style.border-color]="group.tubeColor.borderHex ?? group.tubeColor.hex"
+                ></span>
+                <b>Tubo {{ group.tubeNumber }} ({{ group.tubeColor.name }})</b>
+              </div>
+            }
+            <div class="coverage-detail-strands-row">
+              @for (s of group.strands; track s.strandNumber) {
+                <span
+                  class="coverage-detail-strand-pill"
+                  [class.is-fused]="detailLinkFusedStrands().has(s.strandNumber)"
+                  [title]="
+                    detailLinkFusedStrands().has(s.strandNumber)
+                      ? s.label + ' — Fusionado en ' + detailLinkFusedStrands().get(s.strandNumber)
+                      : s.label
+                  "
+                >
+                  <span
+                    class="fiber-strand-dot"
+                    [style.background]="s.strandColor.hex"
+                    [style.border-color]="s.strandColor.borderHex ?? s.strandColor.hex"
+                  ></span>
+                  <span class="mono">#{{ s.strandNumber }}</span>
+                  <span>{{ s.strandColor.name }}</span>
+                  @if (detailLinkFusedStrands().get(s.strandNumber); as napOwner) {
+                    <span class="badge badge-violet" style="font-size: 0.62rem; padding: 0.05rem 0.35rem">{{ napOwner }}</span>
+                  }
+                </span>
+              }
+            </div>
+          </div>
+        }
+      </div>
+    </div>
+
+    <ng-container modalFooter>
+      <button type="button" class="btn btn-outline" (click)="close()">Cerrar</button>
+      @if (leafletReady()) {
+        <button type="button" class="btn btn-outline" (click)="focusLinkFromDetail(dLink)">
+          <i class="fas fa-location-crosshairs"></i> Ver en mapa
+        </button>
+      }
+      @if (canFiberLinks() && leafletReady()) {
+        <button type="button" class="btn btn-accent" (click)="adjustLinkFromDetail(dLink)">
+          <i class="fas fa-bezier-curve"></i> Ajustar ruta
+        </button>
+      }
+      @if (canFiberLinks()) {
+        <button appRipple type="button" class="btn btn-grad" (click)="openEditLinkFromDetail(dLink)">
+          <i class="fas fa-pen"></i> Editar trazado
+        </button>
+      }
     </ng-container>
   </app-modal>
 }

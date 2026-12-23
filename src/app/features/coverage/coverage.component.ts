@@ -304,6 +304,8 @@ export class CoverageComponent {
   protected readonly editing = signal<NetworkNode | null>(null);
   protected readonly deleting = signal<NetworkNode | null>(null);
   protected readonly managingNapId = signal<string | null>(null);
+  protected readonly detailNodeId = signal<string | null>(null);
+  protected readonly detailLinkId = signal<string | null>(null);
   protected readonly selectedNodeType = signal<UiNodeType>('NAP');
   protected readonly selectedNapCapacity = signal<NapCapacity>(8);
   protected readonly selectedNapStrandCount = signal<FiberStrandCount>(12);
@@ -430,6 +432,60 @@ export class CoverageComponent {
       return null;
     }
     return this.nodes.value().find((n) => n.id === id) ?? null;
+  });
+
+  /** Nodo abierto en el modal de vista detallada. */
+  protected readonly detailNode = computed<NetworkNode | null>(() => {
+    const id = this.detailNodeId();
+    return id ? (this.nodesById().get(id) ?? null) : null;
+  });
+
+  /** Trazados de fibra conectados al nodo en vista detallada. */
+  protected readonly detailNodeLinks = computed<FiberLink[]>(() => {
+    const node = this.detailNode();
+    if (!node) {
+      return [];
+    }
+    return this.fiberLinks
+      .value()
+      .filter((l) => l.fromNodeId === node.id || l.toNodeId === node.id);
+  });
+
+  /** Trazado de fibra abierto en el modal de vista detallada. */
+  protected readonly detailLink = computed<FiberLink | null>(() => {
+    const id = this.detailLinkId();
+    return id ? (this.fiberLinks.value().find((l) => l.id === id) ?? null) : null;
+  });
+
+  protected readonly detailLinkFromNode = computed<NetworkNode | null>(() => {
+    const link = this.detailLink();
+    return link ? (this.nodesById().get(link.fromNodeId) ?? null) : null;
+  });
+
+  protected readonly detailLinkToNode = computed<NetworkNode | null>(() => {
+    const link = this.detailLink();
+    return link ? (this.nodesById().get(link.toNodeId) ?? null) : null;
+  });
+
+  protected readonly detailLinkTubeGroups = computed<FiberTubeGroup[]>(() => {
+    const link = this.detailLink();
+    return link ? buildFiberTubeGroups(this.linkStrandCount(link.id)) : [];
+  });
+
+  /** Hilos actualmente fusionados en los extremos Caja NAP del trazado en vista detallada. */
+  protected readonly detailLinkFusedStrands = computed<Map<number, string>>(() => {
+    const map = new Map<number, string>();
+    const endpoints = [this.detailLinkFromNode(), this.detailLinkToNode()];
+    for (const ep of endpoints) {
+      if (!ep || ep.type !== 'NAP') {
+        continue;
+      }
+      const meta = this.nodeMetaOf(ep.id);
+      if (meta?.strandNumber) {
+        map.set(meta.strandNumber, ep.name);
+      }
+    }
+    return map;
   });
 
   protected readonly clientNapIndex = computed(() => {
@@ -781,7 +837,9 @@ export class CoverageComponent {
       !this.zoneModalOpen() &&
       !this.deleting() &&
       !this.deletingLink() &&
-      !this.managingNapId()
+      !this.managingNapId() &&
+      !this.detailNodeId() &&
+      !this.detailLinkId()
     ) {
       this.closeFullPageMap();
     }
@@ -1723,11 +1781,61 @@ export class CoverageComponent {
     this.editing.set(null);
     this.deleting.set(null);
     this.managingNapId.set(null);
+    this.detailNodeId.set(null);
+    this.detailLinkId.set(null);
     this.linkModalOpen.set(false);
     this.editingLink.set(null);
     this.deletingLink.set(null);
     this.zoneModalOpen.set(false);
     this.editingZone.set(null);
+  }
+
+  protected nodeIcon(kind: UiNodeType): string {
+    return NODE_ICONS[kind];
+  }
+
+  protected nodeColor(kind: UiNodeType): string {
+    return NODE_COLORS[kind];
+  }
+
+  protected openNodeDetail(node: NetworkNode): void {
+    this.detailLinkId.set(null);
+    this.detailNodeId.set(node.id);
+  }
+
+  protected openLinkDetail(link: FiberLink): void {
+    this.detailNodeId.set(null);
+    this.detailLinkId.set(link.id);
+  }
+
+  protected openEditFromDetail(node: NetworkNode): void {
+    this.detailNodeId.set(null);
+    this.openEdit(node);
+  }
+
+  protected openNapPortsFromDetail(node: NetworkNode): void {
+    this.detailNodeId.set(null);
+    this.openNapPorts(node);
+  }
+
+  protected focusNodeFromDetail(node: NetworkNode): void {
+    this.detailNodeId.set(null);
+    this.focusNode(node);
+  }
+
+  protected openEditLinkFromDetail(link: FiberLink): void {
+    this.detailLinkId.set(null);
+    this.openEditLink(link);
+  }
+
+  protected adjustLinkFromDetail(link: FiberLink): void {
+    this.detailLinkId.set(null);
+    this.startAdjustExistingLink(link);
+  }
+
+  protected focusLinkFromDetail(link: FiberLink): void {
+    this.detailLinkId.set(null);
+    this.focusLink(link);
   }
 
   protected save(): void {
@@ -1992,16 +2100,52 @@ export class CoverageComponent {
     });
 
     const onHostClick = (ev: MouseEvent) => {
-      const btn = (ev.target as HTMLElement | null)?.closest?.('[data-relocate-node]') as HTMLElement | null;
-      if (!btn) {
+      const targetEl = ev.target as HTMLElement | null;
+      const detailNodeBtn = targetEl?.closest?.('[data-detail-node]') as HTMLElement | null;
+      if (detailNodeBtn) {
+        const nodeId = detailNodeBtn.getAttribute('data-detail-node');
+        const target = nodeId ? this.nodesById().get(nodeId) : null;
+        if (target) {
+          ev.stopPropagation();
+          this.map?.closePopup?.();
+          this.openNodeDetail(target);
+        }
         return;
       }
-      const nodeId = btn.getAttribute('data-relocate-node');
-      const target = nodeId ? this.nodesById().get(nodeId) : null;
-      if (target) {
-        ev.stopPropagation();
-        this.map?.closePopup?.();
-        this.startRelocateNode(target);
+
+      const detailLinkBtn = targetEl?.closest?.('[data-detail-link]') as HTMLElement | null;
+      if (detailLinkBtn) {
+        const linkId = detailLinkBtn.getAttribute('data-detail-link');
+        const targetLink = linkId ? this.fiberLinks.value().find((l) => l.id === linkId) : null;
+        if (targetLink) {
+          ev.stopPropagation();
+          this.map?.closePopup?.();
+          this.openLinkDetail(targetLink);
+        }
+        return;
+      }
+
+      const adjustLinkBtn = targetEl?.closest?.('[data-adjust-link]') as HTMLElement | null;
+      if (adjustLinkBtn) {
+        const linkId = adjustLinkBtn.getAttribute('data-adjust-link');
+        const targetLink = linkId ? this.fiberLinks.value().find((l) => l.id === linkId) : null;
+        if (targetLink) {
+          ev.stopPropagation();
+          this.map?.closePopup?.();
+          this.startAdjustExistingLink(targetLink);
+        }
+        return;
+      }
+
+      const relocateBtn = targetEl?.closest?.('[data-relocate-node]') as HTMLElement | null;
+      if (relocateBtn) {
+        const nodeId = relocateBtn.getAttribute('data-relocate-node');
+        const target = nodeId ? this.nodesById().get(nodeId) : null;
+        if (target) {
+          ev.stopPropagation();
+          this.map?.closePopup?.();
+          this.startRelocateNode(target);
+        }
       }
     };
     host.addEventListener('click', onHostClick);
@@ -2106,6 +2250,11 @@ export class CoverageComponent {
       }).addTo(this.fiberLayer);
 
       // Linea principal de fibra optica
+      const adjustLinkBtnHtml = this.canFiberLinks()
+        ? `<button type="button" data-adjust-link="${escapeHtml(link.id)}" class="coverage-popup-btn is-outline">
+            <i class="fas fa-bezier-curve"></i> Ajustar
+          </button>`
+        : '';
       L.polyline(coords, {
         color,
         weight: meta.weight,
@@ -2115,14 +2264,17 @@ export class CoverageComponent {
         ...(meta.dashArray ? { dashArray: meta.dashArray } : {}),
       })
         .bindPopup(
-          `<div style="min-width:190px;font-family:inherit">
+          `<div style="min-width:210px;font-family:inherit">
             <strong style="font-size:13px">${title}</strong><br/>
             <span style="font-size:11px;color:#475569">${escapeHtml(from.name)} &rarr; ${escapeHtml(to.name)}</span>
             <div style="margin-top:4px;font-size:11px;font-weight:700;color:${escapeHtml(color)}">
               ${escapeHtml(meta.text)} · ${strands} Hilos · ${escapeHtml(distText)}
             </div>
-            <div style="margin-top:4px;font-size:10px;color:#64748b">
-              Usa "Ajustar ruta" en la tabla para mover o curvar este trazado.
+            <div class="coverage-popup-actions">
+              <button type="button" data-detail-link="${escapeHtml(link.id)}" class="coverage-popup-btn">
+                <i class="fas fa-eye"></i> Ver detallado
+              </button>
+              ${adjustLinkBtnHtml}
             </div>
           </div>`,
         )
@@ -2396,7 +2548,7 @@ export class CoverageComponent {
         const typeText = escapeHtml(this.uiTypeLabel(kind).text);
         const statusText = escapeHtml(nodeStatusLabel(node.status).text);
         const thumbHtml = imageSrc
-          ? `<img src="${imageSrc}" alt="${typeText}" style="width:38px;height:38px;object-fit:contain;background:transparent;flex-shrink:0;filter:drop-shadow(0 2px 4px rgba(0,0,0,.28));" />`
+          ? `<img src="${imageSrc}" alt="${typeText}" data-detail-node="${escapeHtml(node.id)}" title="Ver informacion detallada" style="width:40px;height:40px;object-fit:contain;background:transparent;flex-shrink:0;cursor:pointer;filter:drop-shadow(0 2px 4px rgba(0,0,0,.28));" />`
           : '';
         let napHtml = '';
         if (kind === 'NAP') {
@@ -2420,12 +2572,12 @@ export class CoverageComponent {
             </div>`
           : '';
         const moveBtnHtml = this.canMoveNode()
-          ? `<button type="button" data-relocate-node="${escapeHtml(node.id)}" class="coverage-popup-btn">
-              <i class="fas fa-arrows-up-down-left-right"></i> Mover ubicacion
+          ? `<button type="button" data-relocate-node="${escapeHtml(node.id)}" class="coverage-popup-btn is-outline">
+              <i class="fas fa-arrows-up-down-left-right"></i> Mover
             </button>`
           : '';
         marker.bindPopup(
-          `<div style="min-width:205px;max-width:260px;font-family:inherit">
+          `<div style="min-width:215px;max-width:270px;font-family:inherit">
             <div style="display:flex;align-items:center;gap:8px">
               ${thumbHtml}
               <div>
@@ -2436,7 +2588,12 @@ export class CoverageComponent {
             ${napHtml}
             ${fusionHtml}
             <div style="margin-top:4px"><code style="font-size:11px;color:#64748b">${node.latitude}, ${node.longitude}</code></div>
-            ${moveBtnHtml}
+            <div class="coverage-popup-actions">
+              <button type="button" data-detail-node="${escapeHtml(node.id)}" class="coverage-popup-btn">
+                <i class="fas fa-eye"></i> Ver detallado
+              </button>
+              ${moveBtnHtml}
+            </div>
           </div>`,
         );
       }
