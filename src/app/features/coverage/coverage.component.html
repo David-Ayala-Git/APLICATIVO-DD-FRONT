@@ -2397,7 +2397,7 @@
     <form [formGroup]="losForm" (ngSubmit)="saveLos()" id="los-form">
       <div class="coverage-modal-preview">
         <img src="node-tower.svg" alt="Torre" />
-        <i class="fas fa-arrows-left-right" style="color: #38bdf8; font-size: 1.15rem"></i>
+        <i class="fas fa-arrows-left-right" [style.color]="losColor()" style="font-size: 1.15rem"></i>
         <img src="node-antenna.svg" alt="Antena" />
         <div>
           <div class="cell-main">Enlace inalambrico de linea de vista</div>
@@ -2448,37 +2448,70 @@
       </div>
 
       <div
-        class="row-wrap"
         style="
-          justify-content: space-between;
-          padding: 0.7rem 0.85rem;
+          padding: 0.75rem 0.85rem;
           background: var(--surface-2);
           border: 1px solid var(--border);
           border-radius: var(--radius);
           margin-bottom: 0.9rem;
         "
       >
-        <div>
-          <div class="cell-main" style="font-size: 0.82rem">
-            <i class="fas fa-wifi" style="color: #38bdf8; margin-right: 0.35rem"></i>
-            Distancia en linea de vista
+        <div class="row-wrap" style="justify-content: space-between; margin-bottom: 0.6rem">
+          <div>
+            <div class="cell-main" style="font-size: 0.82rem">
+              <i class="fas fa-wifi" [style.color]="losColor()" style="margin-right: 0.35rem"></i>
+              Distancia en linea de vista
+            </div>
+            <div class="cell-sub">
+              Separacion directa estimada: <b class="mono">{{ formatDistance(losDraftDistanceMeters()) }}</b>
+            </div>
           </div>
-          <div class="cell-sub">
-            Separacion directa estimada: <b class="mono">{{ formatDistance(losDraftDistanceMeters()) }}</b>
-          </div>
+          <span class="badge badge-gray mono" style="display: inline-flex; align-items: center; gap: 0.35rem">
+            <span
+              style="width: 10px; height: 10px; border-radius: 50%; display: inline-block; border: 1px solid rgba(0,0,0,.2)"
+              [style.background]="losColor()"
+            ></span>
+            {{ losColor() }}
+          </span>
         </div>
-        <div class="row-wrap" style="gap: 0.4rem">
-          @for (hex of losColorPresets; track hex) {
+
+        <div class="fiber-strand-sublabel">Color de la linea de vista:</div>
+        <div class="row-wrap" style="gap: 0.45rem; align-items: center">
+          @for (c of losColorPresets; track c.hex) {
             <button
               type="button"
-              [style.background]="hex"
-              [style.outline]="losColor() === hex ? '2px solid var(--text-primary)' : 'none'"
+              [style.background]="c.hex"
+              [style.outline]="losColor() === c.hex ? '2px solid var(--text-primary)' : 'none'"
               [style.outline-offset]="'2px'"
-              style="width: 24px; height: 24px; border-radius: 50%; border: 2px solid #fff; cursor: pointer; box-shadow: 0 2px 6px rgba(0,0,0,.2)"
-              [title]="'Tono azul ' + hex"
-              (click)="setLosColor(hex)"
+              style="width: 24px; height: 24px; border-radius: 50%; border: 2px solid #fff; cursor: pointer; box-shadow: 0 2px 6px rgba(0,0,0,.22)"
+              [title]="c.name + ' (' + c.hex + ')'"
+              (click)="setLosColor(c.hex)"
             ></button>
           }
+          <label
+            title="Elegir otro color personalizado"
+            style="
+              display: inline-flex;
+              align-items: center;
+              gap: 0.3rem;
+              padding: 0.2rem 0.5rem;
+              border-radius: 999px;
+              border: 1px solid var(--border);
+              background: var(--surface);
+              font-size: 0.72rem;
+              font-weight: 600;
+              cursor: pointer;
+              margin: 0;
+            "
+          >
+            <input
+              type="color"
+              [value]="losColor()"
+              (input)="setLosColor($any($event.target).value)"
+              style="width: 18px; height: 18px; border: none; padding: 0; background: transparent; cursor: pointer"
+            />
+            <span>Otro</span>
+          </label>
         </div>
       </div>
 

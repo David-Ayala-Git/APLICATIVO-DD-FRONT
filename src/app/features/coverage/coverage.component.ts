@@ -340,7 +340,20 @@ export class CoverageComponent {
   protected readonly losTowerId = signal('');
   protected readonly losAntennaId = signal('');
   protected readonly losColor = signal('#38bdf8');
-  protected readonly losColorPresets = ['#38bdf8', '#60a5fa', '#0ea5e9', '#7dd3fc'];
+  protected readonly losColorPresets: { hex: string; name: string }[] = [
+    { hex: '#38bdf8', name: 'Azul claro' },
+    { hex: '#0ea5e9', name: 'Azul cielo' },
+    { hex: '#2563eb', name: 'Azul rey' },
+    { hex: '#22d3ee', name: 'Cian' },
+    { hex: '#14b8a6', name: 'Turquesa' },
+    { hex: '#22c55e', name: 'Verde' },
+    { hex: '#84cc16', name: 'Lima' },
+    { hex: '#facc15', name: 'Amarillo' },
+    { hex: '#f97316', name: 'Naranja' },
+    { hex: '#ef4444', name: 'Rojo' },
+    { hex: '#ec4899', name: 'Rosa' },
+    { hex: '#a855f7', name: 'Violeta' },
+  ];
 
   // Modo de reubicacion manual de nodo (arrastrar con mouse/dedo o tocar nueva posicion)
   protected readonly relocatingNodeId = signal<string | null>(null);
