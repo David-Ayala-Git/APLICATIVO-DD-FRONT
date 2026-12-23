@@ -2406,3 +2406,226 @@ html[data-theme='dark'] {
     border: 1px solid #233049;
   }
 }
+
+/* ============ COBERTURA: MUFLA, CAJA NAP Y CODIGO DE HILOS TIA-598 ============ */
+.coverage-node-thumb {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  display: block;
+}
+.coverage-node-cell {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+.coverage-node-table-thumb {
+  width: 30px;
+  height: 30px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  object-fit: contain;
+  flex-shrink: 0;
+}
+.coverage-modal-preview {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  padding: 0.65rem 0.85rem;
+  margin-bottom: 0.9rem;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.coverage-modal-preview img {
+  width: 48px;
+  height: 48px;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  object-fit: contain;
+  flex-shrink: 0;
+}
+.fiber-strand-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.45rem;
+}
+.fiber-strand-selected-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+.fiber-strand-box {
+  padding: 0.75rem;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.fiber-connected-hint {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  font-size: 0.74rem;
+  color: var(--text-secondary);
+  padding-bottom: 0.55rem;
+  margin-bottom: 0.55rem;
+  border-bottom: 1px dashed var(--border);
+}
+.fiber-strand-sublabel {
+  font-size: 0.73rem;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin-bottom: 0.4rem;
+}
+.fiber-tube-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-bottom: 0.65rem;
+}
+.fiber-tube-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.28rem 0.58rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-primary);
+  font-size: 0.73rem;
+  font-weight: 600;
+  font-family: inherit;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+.fiber-tube-btn:hover {
+  border-color: var(--brand-1);
+}
+.fiber-tube-btn.is-active {
+  background: rgba(124, 58, 237, 0.14);
+  border-color: var(--brand-1);
+  color: var(--brand-1);
+}
+.fiber-strand-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 0.38rem;
+}
+.fiber-strand-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  padding: 0.36rem 0.48rem;
+  border-radius: 9px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text-primary);
+  font-size: 0.73rem;
+  font-family: inherit;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, transform 0.12s ease;
+}
+.fiber-strand-btn:hover {
+  border-color: var(--brand-1);
+  transform: translateY(-1px);
+}
+.fiber-strand-btn.is-selected {
+  border-color: var(--brand-1);
+  background: rgba(124, 58, 237, 0.12);
+  box-shadow: 0 0 0 2px rgba(124, 58, 237, 0.22);
+  font-weight: 700;
+}
+.fiber-strand-num {
+  font-size: 0.69rem;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+.fiber-strand-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.fiber-strand-dot {
+  width: 11px;
+  height: 11px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(15, 23, 42, 0.25);
+  display: inline-block;
+  flex-shrink: 0;
+}
+.fiber-strand-dot.is-lg {
+  width: 13px;
+  height: 13px;
+}
+.fiber-strand-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.32rem;
+  padding: 0.16rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.71rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  max-width: 100%;
+}
+.fiber-fusion-preview {
+  margin-top: 0.3rem;
+  font-size: 0.72rem;
+  color: var(--text-secondary);
+  max-width: 240px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  line-height: 1.35;
+}
+.fiber-fusion-preview i {
+  color: var(--brand-1);
+  margin-right: 0.25rem;
+}
+.fiber-fusion-preview.is-mufla {
+  margin-top: 0;
+  padding: 0.35rem 0.55rem;
+  border-radius: 8px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.fiber-fusion-banner {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  padding: 0.65rem 0.85rem;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  font-size: 0.78rem;
+  color: var(--text-secondary);
+}
+.fiber-fusion-banner i {
+  color: var(--brand-1);
+  margin-top: 0.15rem;
+}
+html[data-theme='dark'] {
+  .coverage-node-table-thumb,
+  .coverage-modal-preview img {
+    background: #1e293b;
+  }
+  .fiber-tube-btn.is-active {
+    color: #c4b5fd;
+  }
+  .fiber-strand-btn.is-selected {
+    background: rgba(124, 58, 237, 0.22);
+    border-color: #a78bfa;
+  }
+}

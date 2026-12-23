@@ -30,13 +30,21 @@ import {
 } from '../../core/models';
 import { collection } from '../../core/state/collection';
 import {
+  CoverageNodeMeta,
   CoverageZone,
   CoverageZonesConfig,
   DEFAULT_COVERAGE_ZONE,
+  FIBER_STRAND_COUNTS,
+  FiberStrandCount,
+  FiberStrandOption,
+  FiberTubeGroup,
+  buildFiberTubeGroups,
   cacheCoverageZones,
+  computeNextMuflaName,
   computeNextNapBoxName,
   loadCoverageZones,
   pickNetworkConfigModule,
+  resolveFiberStrand,
   resolveNodeZoneId,
   slugifyZoneId,
   zoneDisplayName,
@@ -54,16 +62,25 @@ import { normalize } from '../../shared/format';
 import { nodeStatusLabel, nodeTypeLabel } from '../../shared/labels';
 import { paginate } from '../../shared/pagination';
 
-const NODE_ICONS: Record<NodeType, string> = {
+type UiNodeType = NodeType | 'MUFLA';
+
+const NODE_ICONS: Record<UiNodeType, string> = {
   POP: 'fas fa-tower-broadcast',
   NAP: 'fas fa-box',
+  MUFLA: 'fas fa-capsules',
   OLT_SITE: 'fas fa-satellite-dish',
   TOWER: 'fas fa-broadcast-tower',
 };
 
-const NODE_COLORS: Record<NodeType, string> = {
+const NODE_IMAGES: Partial<Record<UiNodeType, string>> = {
+  NAP: 'node-nap.png',
+  MUFLA: 'node-mufla.png',
+};
+
+const NODE_COLORS: Record<UiNodeType, string> = {
   POP: '#7c3aed',
   NAP: '#0891b2',
+  MUFLA: '#ea580c',
   OLT_SITE: '#2563eb',
   TOWER: '#d97706',
 };
@@ -181,7 +198,7 @@ const MAP_STYLES: MapStyleOption[] = [
   },
 ];
 
-type TypeFilter = NodeType | 'ALL';
+type TypeFilter = UiNodeType | 'ALL';
 type StatusFilter = NodeStatus | 'ALL';
 type NapFilter = NapOccupancyStatus | 'ALL';
 type FiberTypeFilter = FiberType | 'ALL';
@@ -245,10 +262,12 @@ export class CoverageComponent {
   protected readonly mapCollapsed = signal(false);
   protected readonly mapFullPage = signal(false);
 
-  // Zonas / Municipios de cobertura (sincronizados con backend en tenant_module.config.coverageConfig)
+  // Zonas / Municipios y metadatos extendidos (Mufla, colores de hilo NAP, hilos de trazados)
   protected readonly zonesConfig = signal<CoverageZonesConfig>({
     zones: [{ ...DEFAULT_COVERAGE_ZONE }],
     nodeZones: {},
+    nodeMeta: {},
+    linkMeta: {},
   });
   /** 'ALL' muestra todos los municipios; cualquier otro valor filtra estrictamente a ese municipio. */
   protected readonly selectedZoneId = signal<string>('ALL');
@@ -285,8 +304,12 @@ export class CoverageComponent {
   protected readonly editing = signal<NetworkNode | null>(null);
   protected readonly deleting = signal<NetworkNode | null>(null);
   protected readonly managingNapId = signal<string | null>(null);
-  protected readonly selectedNodeType = signal<NodeType>('NAP');
+  protected readonly selectedNodeType = signal<UiNodeType>('NAP');
   protected readonly selectedNapCapacity = signal<NapCapacity>(8);
+  protected readonly selectedNapStrandCount = signal<FiberStrandCount>(12);
+  protected readonly selectedNapTube = signal<number>(1);
+  protected readonly selectedNapStrandNumber = signal<number | null>(null);
+  protected readonly selectedLinkStrands = signal<FiberStrandCount>(12);
   protected readonly selectedPort = signal('');
   protected readonly clientSearch = signal('');
   protected readonly saving = signal(false);
@@ -309,12 +332,15 @@ export class CoverageComponent {
   // Pestana activa en el panel inferior (Nodos vs Trazados de fibra optica)
   protected readonly activeTableTab = signal<'nodes' | 'links'>('nodes');
 
-  protected readonly nodeTypes: { value: NodeType; text: string }[] = [
+  protected readonly nodeTypes: { value: UiNodeType; text: string }[] = [
     { value: 'POP', text: 'POP / nodo de distribucion' },
     { value: 'NAP', text: 'Caja NAP' },
+    { value: 'MUFLA', text: 'Mufla (empalme de fibra)' },
     { value: 'OLT_SITE', text: 'Sitio de OLT' },
     { value: 'TOWER', text: 'Torre / antena' },
   ];
+
+  protected readonly fiberStrandCounts = FIBER_STRAND_COUNTS;
 
   protected readonly fiberTypes: { value: FiberType; text: string; color: string }[] = [
     { value: 'TRUNK', text: 'Troncal / Backbone', color: '#7c3aed' },
@@ -344,9 +370,10 @@ export class CoverageComponent {
 
   protected readonly form = this.fb.nonNullable.group({
     name: ['', Validators.required],
-    type: ['NAP' as NodeType, Validators.required],
+    type: ['NAP' as UiNodeType, Validators.required],
     zoneId: [DEFAULT_COVERAGE_ZONE.id, Validators.required],
     napCapacity: [8 as NapCapacity],
+    fusionNotes: [''],
     latitude: [DEFAULT_CENTER[0], [Validators.required, Validators.min(-90), Validators.max(90)]],
     longitude: [DEFAULT_CENTER[1], [Validators.required, Validators.min(-180), Validators.max(180)]],
     status: ['ACTIVE' as NodeStatus, Validators.required],
@@ -370,6 +397,7 @@ export class CoverageComponent {
     fromNodeId: ['', Validators.required],
     toNodeId: ['', Validators.required],
     fiberType: ['DISTRIBUTION' as FiberType, Validators.required],
+    strands: [12 as FiberStrandCount, Validators.required],
     color: ['#06b6d4', Validators.required],
   });
 
@@ -513,15 +541,47 @@ export class CoverageComponent {
     };
   });
 
+  /** Grupos de tubos y colores TIA/EIA-598-C para la capacidad de fibra seleccionada en la Caja NAP. */
+  protected readonly napTubeGroups = computed<FiberTubeGroup[]>(() =>
+    buildFiberTubeGroups(this.selectedNapStrandCount()),
+  );
+
+  protected readonly activeNapTubeGroup = computed<FiberTubeGroup>(() => {
+    const groups = this.napTubeGroups();
+    const tube = this.selectedNapTube();
+    return groups.find((g) => g.tubeNumber === tube) ?? groups[0];
+  });
+
+  protected readonly selectedNapStrandSpec = computed<FiberStrandOption | null>(() =>
+    resolveFiberStrand(this.selectedNapStrandCount(), this.selectedNapStrandNumber()),
+  );
+
+  /** Trazados de fibra conectados a la Caja NAP que se esta editando (para detectar hilos automaticamente). */
+  protected readonly editingNodeConnectedLinks = computed(() => {
+    const node = this.editing();
+    if (!node) {
+      return [];
+    }
+    return this.fiberLinks
+      .value()
+      .filter((l) => l.fromNodeId === node.id || l.toNodeId === node.id)
+      .map((l) => ({
+        link: l,
+        strands: this.linkStrandCount(l.id),
+        label: l.name || `${this.nodeName(l.fromNodeId)} → ${this.nodeName(l.toNodeId)}`,
+      }));
+  });
+
   protected readonly byType = computed(() => {
     const all = this.zoneNodes();
     return this.nodeTypes.map((t) => ({
       ...t,
       icon: NODE_ICONS[t.value],
+      image: NODE_IMAGES[t.value] ?? null,
       color: NODE_COLORS[t.value],
-      label: nodeTypeLabel(t.value),
-      count: all.filter((n) => n.type === t.value).length,
-      active: all.filter((n) => n.type === t.value && n.status === 'ACTIVE').length,
+      label: this.uiTypeLabel(t.value),
+      count: all.filter((n) => this.nodeKind(n) === t.value).length,
+      active: all.filter((n) => this.nodeKind(n) === t.value && n.status === 'ACTIVE').length,
     }));
   });
 
@@ -531,7 +591,8 @@ export class CoverageComponent {
     const status = this.statusFilter();
     const nap = this.napFilter();
     return this.zoneNodes().filter((node) => {
-      if (type !== 'ALL' && node.type !== type) {
+      const kind = this.nodeKind(node);
+      if (type !== 'ALL' && kind !== type) {
         return false;
       }
       if (status !== 'ALL' && node.status !== status) {
@@ -545,7 +606,18 @@ export class CoverageComponent {
       }
       const capText = node.napCapacity ? `1x${node.napCapacity}` : '';
       const zoneName = this.nodeZoneName(node.id);
-      return [node.name, nodeTypeLabel(node.type).text, capText, zoneName, `${node.latitude}`, `${node.longitude}`]
+      const meta = this.nodeMetaOf(node.id);
+      const strand = this.nodeStrandSpec(node);
+      return [
+        node.name,
+        this.uiTypeLabel(kind).text,
+        capText,
+        zoneName,
+        meta?.fusionNotes ?? '',
+        strand?.label ?? '',
+        `${node.latitude}`,
+        `${node.longitude}`,
+      ]
         .map((v) => normalize(v))
         .some((v) => v.includes(term));
     });
@@ -566,7 +638,8 @@ export class CoverageComponent {
       }
       const fromName = map.get(link.fromNodeId)?.name ?? '';
       const toName = map.get(link.toNodeId)?.name ?? '';
-      return [link.name, fromName, toName, FIBER_META[link.fiberType].text]
+      const strands = `${this.linkStrandCount(link.id)} hilos`;
+      return [link.name, fromName, toName, FIBER_META[link.fiberType].text, strands]
         .map((v) => normalize(v))
         .some((v) => v.includes(term));
     });
@@ -598,13 +671,17 @@ export class CoverageComponent {
     const spanLat = maxLat - minLat || 1;
     const spanLon = maxLon - minLon || 1;
 
-    return all.map((node) => ({
-      node,
-      icon: NODE_ICONS[node.type],
-      label: nodeTypeLabel(node.type),
-      top: 8 + ((maxLat - node.latitude) / spanLat) * 84,
-      left: 8 + ((node.longitude - minLon) / spanLon) * 84,
-    }));
+    return all.map((node) => {
+      const kind = this.nodeKind(node);
+      return {
+        node,
+        icon: NODE_ICONS[kind],
+        image: NODE_IMAGES[kind] ?? null,
+        label: this.uiTypeLabel(kind),
+        top: 8 + ((maxLat - node.latitude) / spanLat) * 84,
+        left: 8 + ((node.longitude - minLon) / spanLon) * 84,
+      };
+    });
   });
 
   constructor() {
@@ -842,6 +919,7 @@ export class CoverageComponent {
       : [...prev.zones, zone];
 
     const nextConfig: CoverageZonesConfig = {
+      ...prev,
       zones: nextZones,
       nodeZones: { ...prev.nodeZones },
     };
@@ -870,7 +948,11 @@ export class CoverageComponent {
     for (const [nId, zId] of Object.entries(prev.nodeZones)) {
       nextNodeZones[nId] = zId === zone.id ? fallbackId : zId;
     }
-    const nextConfig: CoverageZonesConfig = { zones: remaining, nodeZones: nextNodeZones };
+    const nextConfig: CoverageZonesConfig = {
+      ...prev,
+      zones: remaining,
+      nodeZones: nextNodeZones,
+    };
     this.persistZonesConfig(nextConfig, `Zona "${zoneDisplayName(zone)}" eliminada.`);
     if (this.selectedZoneId() === zone.id) {
       this.selectZone('ALL');
@@ -917,12 +999,62 @@ export class CoverageComponent {
     }
   }
 
+  protected nodeKind(node: NetworkNode): UiNodeType {
+    return this.zonesConfig().nodeMeta[node.id]?.kind === 'MUFLA' ? 'MUFLA' : node.type;
+  }
+
+  protected nodeImage(kind: UiNodeType): string | null {
+    return NODE_IMAGES[kind] ?? null;
+  }
+
+  protected uiTypeLabel(kind: UiNodeType): { text: string; badge: string } {
+    if (kind === 'MUFLA') {
+      return { text: 'Mufla', badge: 'badge-warning' };
+    }
+    return nodeTypeLabel(kind);
+  }
+
+  protected nodeMetaOf(nodeId: string): CoverageNodeMeta | null {
+    return this.zonesConfig().nodeMeta[nodeId] ?? null;
+  }
+
+  protected linkStrandCount(linkId: string): FiberStrandCount {
+    return this.zonesConfig().linkMeta[linkId]?.strands ?? 12;
+  }
+
+  protected nodeStrandSpec(node: NetworkNode): FiberStrandOption | null {
+    if (node.type !== 'NAP') {
+      return null;
+    }
+    const meta = this.nodeMetaOf(node.id);
+    if (!meta?.strandNumber) {
+      return null;
+    }
+    const count = meta.strandCount ?? this.connectedStrandCountForNode(node.id) ?? 12;
+    return resolveFiberStrand(count, meta.strandNumber);
+  }
+
+  protected connectedStrandCountForNode(nodeId: string): FiberStrandCount | null {
+    const link = this.fiberLinks
+      .value()
+      .find((l) => l.fromNodeId === nodeId || l.toNodeId === nodeId);
+    return link ? this.linkStrandCount(link.id) : null;
+  }
+
   private computeNextNapName(zoneId: string): string {
     const cfg = this.zonesConfig();
     const napsInZone = this.nodes
       .value()
       .filter((n) => n.type === 'NAP' && resolveNodeZoneId(n.id, cfg) === zoneId);
     return computeNextNapBoxName(napsInZone);
+  }
+
+  private computeNextMuflaName(zoneId: string): string {
+    const cfg = this.zonesConfig();
+    const muflasInZone = this.nodes
+      .value()
+      .filter((n) => this.nodeKind(n) === 'MUFLA' && resolveNodeZoneId(n.id, cfg) === zoneId);
+    return computeNextMuflaName(muflasInZone);
   }
 
   protected nodeName(nodeId: string): string {
@@ -1105,15 +1237,21 @@ export class CoverageComponent {
     const picked = this.pickedCoords();
     const targetZone = this.activeZone() ?? this.defaultZone();
     const autoName = this.computeNextNapName(targetZone.id);
+    const zoneLinks = this.zoneFiberLinks();
+    const defaultStrands = zoneLinks.length > 0 ? this.linkStrandCount(zoneLinks[0].id) : 12;
     this.lastAutoNodeName = autoName;
     this.editing.set(null);
     this.selectedNodeType.set('NAP');
     this.selectedNapCapacity.set(8);
+    this.selectedNapStrandCount.set(defaultStrands);
+    this.selectedNapTube.set(1);
+    this.selectedNapStrandNumber.set(null);
     this.form.reset({
       name: autoName,
       type: 'NAP',
       zoneId: targetZone.id,
       napCapacity: 8,
+      fusionNotes: '',
       latitude: lat ?? picked?.lat ?? targetZone.latitude,
       longitude: lon ?? picked?.lon ?? targetZone.longitude,
       status: 'ACTIVE',
@@ -1125,16 +1263,27 @@ export class CoverageComponent {
     if (!this.canEditNode()) {
       return;
     }
+    const kind = this.nodeKind(node);
+    const meta = this.nodeMetaOf(node.id);
     const cap = (node.napCapacity ?? 8) as NapCapacity;
+    const connectedStrands = this.connectedStrandCountForNode(node.id);
+    const strandCount = meta?.strandCount ?? connectedStrands ?? 12;
+    const strandNum = meta?.strandNumber ?? null;
+    const resolvedStrand = resolveFiberStrand(strandCount, strandNum);
+
     this.lastAutoNodeName = '';
     this.editing.set(node);
-    this.selectedNodeType.set(node.type);
+    this.selectedNodeType.set(kind);
     this.selectedNapCapacity.set(cap);
+    this.selectedNapStrandCount.set(strandCount);
+    this.selectedNapTube.set(resolvedStrand?.tubeNumber ?? 1);
+    this.selectedNapStrandNumber.set(resolvedStrand?.strandNumber ?? null);
     this.form.reset({
       name: node.name,
-      type: node.type,
+      type: kind,
       zoneId: this.nodeZoneId(node.id),
       napCapacity: cap,
+      fusionNotes: meta?.fusionNotes ?? '',
       latitude: node.latitude,
       longitude: node.longitude,
       status: node.status,
@@ -1142,14 +1291,21 @@ export class CoverageComponent {
     this.modalOpen.set(true);
   }
 
-  protected onNodeTypeChange(type: NodeType): void {
+  protected onNodeTypeChange(type: UiNodeType): void {
     this.selectedNodeType.set(type);
     this.form.controls.type.setValue(type);
     if (!this.editing()) {
       const currentName = this.form.controls.name.value.trim();
+      const zoneId = this.form.controls.zoneId.value || this.defaultZone().id;
       if (type === 'NAP') {
         if (!currentName || currentName === this.lastAutoNodeName) {
-          const nextName = this.computeNextNapName(this.form.controls.zoneId.value || this.defaultZone().id);
+          const nextName = this.computeNextNapName(zoneId);
+          this.lastAutoNodeName = nextName;
+          this.form.controls.name.setValue(nextName);
+        }
+      } else if (type === 'MUFLA') {
+        if (!currentName || currentName === this.lastAutoNodeName) {
+          const nextName = this.computeNextMuflaName(zoneId);
           this.lastAutoNodeName = nextName;
           this.form.controls.name.setValue(nextName);
         }
@@ -1167,15 +1323,46 @@ export class CoverageComponent {
       if (zone && !this.pickedCoords()) {
         this.form.patchValue({ latitude: zone.latitude, longitude: zone.longitude });
       }
-      if (this.selectedNodeType() === 'NAP') {
-        const currentName = this.form.controls.name.value.trim();
-        if (!currentName || currentName === this.lastAutoNodeName) {
+      const currentName = this.form.controls.name.value.trim();
+      if (!currentName || currentName === this.lastAutoNodeName) {
+        if (this.selectedNodeType() === 'NAP') {
           const nextName = this.computeNextNapName(zoneId);
+          this.lastAutoNodeName = nextName;
+          this.form.controls.name.setValue(nextName);
+        } else if (this.selectedNodeType() === 'MUFLA') {
+          const nextName = this.computeNextMuflaName(zoneId);
           this.lastAutoNodeName = nextName;
           this.form.controls.name.setValue(nextName);
         }
       }
     }
+  }
+
+  protected setNapStrandCount(count: FiberStrandCount): void {
+    this.selectedNapStrandCount.set(count);
+    const groups = buildFiberTubeGroups(count);
+    if (this.selectedNapTube() > groups.length) {
+      this.selectedNapTube.set(1);
+    }
+    const currentStrand = this.selectedNapStrandNumber();
+    if (currentStrand && currentStrand > count) {
+      this.selectedNapStrandNumber.set(null);
+    }
+  }
+
+  protected setNapTube(tubeNumber: number): void {
+    this.selectedNapTube.set(tubeNumber);
+  }
+
+  protected selectNapStrand(strandNumber: number | null): void {
+    this.selectedNapStrandNumber.set(
+      this.selectedNapStrandNumber() === strandNumber ? null : strandNumber,
+    );
+  }
+
+  protected setLinkStrands(strands: FiberStrandCount): void {
+    this.selectedLinkStrands.set(strands);
+    this.linkForm.controls.strands.setValue(strands);
   }
 
   protected setNapCapacity(cap: NapCapacity): void {
@@ -1304,11 +1491,13 @@ export class CoverageComponent {
       this.draftToNodeId.set(toId);
       this.draftFiberColor.set(FIBER_META.DISTRIBUTION.color);
       this.draftWaypoints.set([]);
+      this.selectedLinkStrands.set(12);
       this.linkForm.reset({
         name: '',
         fromNodeId: fromId,
         toNodeId: toId,
         fiberType: 'DISTRIBUTION',
+        strands: 12,
         color: FIBER_META.DISTRIBUTION.color,
       });
     }
@@ -1317,16 +1506,19 @@ export class CoverageComponent {
   }
 
   protected openEditLink(link: FiberLink): void {
+    const strands = this.linkStrandCount(link.id);
     this.editingLink.set(link);
     this.draftFromNodeId.set(link.fromNodeId);
     this.draftToNodeId.set(link.toNodeId);
     this.draftFiberColor.set(link.color);
     this.draftWaypoints.set([...(link.waypoints ?? [])]);
+    this.selectedLinkStrands.set(strands);
     this.linkForm.reset({
       name: link.name ?? '',
       fromNodeId: link.fromNodeId,
       toNodeId: link.toNodeId,
       fiberType: link.fiberType,
+      strands,
       color: link.color,
     });
     this.tracingFiber.set(false);
@@ -1340,16 +1532,19 @@ export class CoverageComponent {
   protected startAdjustExistingLink(link: FiberLink): void {
     const wasCollapsed = this.ensureMapExpanded();
     this.cancelRelocateNode();
+    const strands = this.linkStrandCount(link.id);
     this.editingLink.set(link);
     this.draftFromNodeId.set(link.fromNodeId);
     this.draftToNodeId.set(link.toNodeId);
     this.draftFiberColor.set(link.color);
     this.draftWaypoints.set([...(link.waypoints ?? [])]);
+    this.selectedLinkStrands.set(strands);
     this.linkForm.reset({
       name: link.name ?? '',
       fromNodeId: link.fromNodeId,
       toNodeId: link.toNodeId,
       fiberType: link.fiberType,
+      strands,
       color: link.color,
     });
     this.linkModalOpen.set(false);
@@ -1467,14 +1662,22 @@ export class CoverageComponent {
       : this.api.createFiberLink(payload);
 
     request$.subscribe({
-      next: () => {
+      next: (savedLink) => {
         this.saving.set(false);
         this.linkModalOpen.set(false);
         this.editingLink.set(null);
         this.tracingFiber.set(false);
         this.draftWaypoints.set([]);
+        const strands = Number(raw.strands) as FiberStrandCount;
+        const prev = this.zonesConfig();
+        this.persistZonesConfig({
+          ...prev,
+          linkMeta: { ...prev.linkMeta, [savedLink.id]: { strands } },
+        });
         this.toast.success(
-          current ? 'Trazado de fibra optica actualizado.' : 'Conexion de fibra optica guardada.',
+          current
+            ? `Trazado de fibra (${strands} Hilos) actualizado.`
+            : `Conexion de fibra (${strands} Hilos) guardada.`,
         );
         this.fiberLinks.reload();
       },
@@ -1499,6 +1702,12 @@ export class CoverageComponent {
       next: () => {
         this.saving.set(false);
         this.deletingLink.set(null);
+        const prev = this.zonesConfig();
+        if (prev.linkMeta[target.id]) {
+          const nextLinkMeta = { ...prev.linkMeta };
+          delete nextLinkMeta[target.id];
+          this.persistZonesConfig({ ...prev, linkMeta: nextLinkMeta });
+        }
         this.toast.success('Trazado de fibra eliminado.');
         this.fiberLinks.reload();
       },
@@ -1527,14 +1736,17 @@ export class CoverageComponent {
       return;
     }
     const raw = this.form.getRawValue();
-    const napCapacity = raw.type === 'NAP' ? (Number(raw.napCapacity) as NapCapacity) : null;
+    const uiType = raw.type;
+    // dd_ms_network solo conoce el enum POP|NAP|OLT_SITE|TOWER; Mufla se guarda como POP + meta kind='MUFLA'
+    const backendType: NodeType = uiType === 'MUFLA' ? 'POP' : uiType;
+    const napCapacity = uiType === 'NAP' ? (Number(raw.napCapacity) as NapCapacity) : null;
     const current = this.editing();
     this.saving.set(true);
 
     const request$ = current
       ? this.api.updateNode(current.id, {
           name: raw.name.trim(),
-          type: raw.type,
+          type: backendType,
           latitude: Number(raw.latitude),
           longitude: Number(raw.longitude),
           status: raw.status,
@@ -1542,7 +1754,7 @@ export class CoverageComponent {
         })
       : this.api.createNode({
           name: raw.name.trim(),
-          type: raw.type,
+          type: backendType,
           latitude: Number(raw.latitude),
           longitude: Number(raw.longitude),
           napCapacity,
@@ -1554,15 +1766,41 @@ export class CoverageComponent {
         this.modalOpen.set(false);
         this.editing.set(null);
         this.pickedCoords.set(null);
-        const prevZones = this.zonesConfig();
+
+        const prev = this.zonesConfig();
         const assignedZone = raw.zoneId || this.defaultZone().id;
-        if (prevZones.nodeZones[node.id] !== assignedZone) {
-          this.persistZonesConfig({
-            zones: prevZones.zones,
-            nodeZones: { ...prevZones.nodeZones, [node.id]: assignedZone },
-          });
+        const notes = raw.fusionNotes.trim();
+        const nextMeta: CoverageNodeMeta = {};
+        if (uiType === 'MUFLA') {
+          nextMeta.kind = 'MUFLA';
+          if (notes) {
+            nextMeta.fusionNotes = notes;
+          }
+        } else if (uiType === 'NAP') {
+          const strandNum = this.selectedNapStrandNumber();
+          if (strandNum) {
+            nextMeta.strandCount = this.selectedNapStrandCount();
+            nextMeta.strandNumber = strandNum;
+          }
+          if (notes) {
+            nextMeta.fusionNotes = notes;
+          }
         }
-        const capInfo = node.type === 'NAP' && node.napCapacity ? ` (1x${node.napCapacity})` : '';
+
+        const nextNodeMeta = { ...prev.nodeMeta };
+        if (Object.keys(nextMeta).length > 0) {
+          nextNodeMeta[node.id] = nextMeta;
+        } else {
+          delete nextNodeMeta[node.id];
+        }
+
+        this.persistZonesConfig({
+          ...prev,
+          nodeZones: { ...prev.nodeZones, [node.id]: assignedZone },
+          nodeMeta: nextNodeMeta,
+        });
+
+        const capInfo = uiType === 'NAP' && node.napCapacity ? ` (1x${node.napCapacity})` : '';
         this.toast.success(
           current
             ? `Nodo "${node.name}"${capInfo} actualizado.`
@@ -1645,10 +1883,12 @@ export class CoverageComponent {
         this.saving.set(false);
         this.deleting.set(null);
         const prevZones = this.zonesConfig();
-        if (prevZones.nodeZones[node.id]) {
+        if (prevZones.nodeZones[node.id] || prevZones.nodeMeta[node.id]) {
           const nextNodeZones = { ...prevZones.nodeZones };
+          const nextNodeMeta = { ...prevZones.nodeMeta };
           delete nextNodeZones[node.id];
-          this.persistZonesConfig({ zones: prevZones.zones, nodeZones: nextNodeZones });
+          delete nextNodeMeta[node.id];
+          this.persistZonesConfig({ ...prevZones, nodeZones: nextNodeZones, nodeMeta: nextNodeMeta });
         }
         this.toast.success(`Nodo "${node.name}" eliminado.`);
         this.nodes.reload();
@@ -1671,7 +1911,7 @@ export class CoverageComponent {
     }
   }
 
-  protected toggleTypeSummaryFilter(type: NodeType): void {
+  protected toggleTypeSummaryFilter(type: UiNodeType): void {
     this.activeTableTab.set('nodes');
     if (this.typeFilter() === type) {
       this.typeFilter.set('ALL');
@@ -1852,6 +2092,7 @@ export class CoverageComponent {
       ];
       const meta = FIBER_META[link.fiberType] ?? FIBER_META.DISTRIBUTION;
       const color = link.color || meta.color;
+      const strands = this.linkStrandCount(link.id);
       const distText = this.formatDistance(polylineDistanceMeters(coords));
       const title = escapeHtml(link.name || `${from.name} → ${to.name}`);
 
@@ -1878,7 +2119,7 @@ export class CoverageComponent {
             <strong style="font-size:13px">${title}</strong><br/>
             <span style="font-size:11px;color:#475569">${escapeHtml(from.name)} &rarr; ${escapeHtml(to.name)}</span>
             <div style="margin-top:4px;font-size:11px;font-weight:700;color:${escapeHtml(color)}">
-              ${escapeHtml(meta.text)} · ${escapeHtml(distText)}
+              ${escapeHtml(meta.text)} · ${strands} Hilos · ${escapeHtml(distText)}
             </div>
             <div style="margin-top:4px;font-size:10px;color:#64748b">
               Usa "Ajustar ruta" en la tabla para mover o curvar este trazado.
@@ -2049,26 +2290,57 @@ export class CoverageComponent {
     this.markersLayer.clearLayers();
 
     for (const node of list) {
+      const kind = this.nodeKind(node);
+      const imageSrc = NODE_IMAGES[kind] ?? null;
+      const meta = this.nodeMetaOf(node.id);
+      const strandSpec = this.nodeStrandSpec(node);
       const isRelocating = relocateOverride !== null && relocateOverride.nodeId === node.id;
       const lat = isRelocating ? relocateOverride.lat : node.latitude;
       const lon = isRelocating ? relocateOverride.lon : node.longitude;
       const color =
         node.status !== 'ACTIVE'
           ? '#94a3b8'
-          : node.type === 'NAP' && node.napStatus
+          : kind === 'NAP' && node.napStatus
             ? NAP_OCCUPANCY_COLORS[node.napStatus]
-            : NODE_COLORS[node.type];
+            : NODE_COLORS[kind];
 
-      const pinSize = isRelocating ? 40 : 32;
+      const pinSize = isRelocating ? 44 : imageSrc ? 40 : 32;
+      const strandBadgeHtml =
+        kind === 'NAP' && strandSpec
+          ? `<span style="
+              position:absolute;right:-3px;bottom:-3px;
+              width:13px;height:13px;border-radius:50%;
+              background:${escapeHtml(strandSpec.strandColor.hex)};
+              border:2px solid #fff;
+              box-shadow:0 1px 4px rgba(0,0,0,.45);"
+              title="${escapeHtml(strandSpec.label)}"></span>`
+          : '';
+
+      const innerVisual = imageSrc
+        ? `<img src="${imageSrc}" alt="${escapeHtml(this.uiTypeLabel(kind).text)}" style="width:28px;height:28px;object-fit:contain;display:block;" />`
+        : `<i class="${NODE_ICONS[kind]}"></i>`;
+
       const iconHtml = isRelocating
         ? `
           <div class="coverage-pin-relocating" style="--pin-color:${color}" title="Arrastra para mover este nodo o haz clic en el mapa">
             <span class="coverage-pin-pulse"></span>
-            <div class="coverage-pin-core" style="background:${color}">
-              <i class="${NODE_ICONS[node.type]}"></i>
+            <div class="coverage-pin-core" style="background:${imageSrc ? '#ffffff' : color};border-color:${imageSrc ? color : '#fff'}">
+              ${innerVisual}
             </div>
           </div>`
-        : `
+        : imageSrc
+          ? `
+          <div style="
+            position:relative;
+            width:40px;height:40px;border-radius:12px;
+            background:rgba(255,255,255,0.96);
+            display:grid;place-items:center;
+            border:3px solid ${color};
+            box-shadow:0 8px 18px rgba(15,23,42,.42);">
+            ${innerVisual}
+            ${strandBadgeHtml}
+          </div>`
+          : `
           <div style="
             width:32px;height:32px;border-radius:50%;
             background:${color};color:#fff;
@@ -2076,7 +2348,7 @@ export class CoverageComponent {
             border:2.5px solid #fff;
             box-shadow:0 6px 16px rgba(15,23,42,.35);
             font-size:13px;">
-            <i class="${NODE_ICONS[node.type]}"></i>
+            ${innerVisual}
           </div>`;
 
       const icon = L.divIcon({
@@ -2111,28 +2383,49 @@ export class CoverageComponent {
         });
       } else {
         const safeName = escapeHtml(node.name);
-        const typeText = escapeHtml(nodeTypeLabel(node.type).text);
+        const typeText = escapeHtml(this.uiTypeLabel(kind).text);
         const statusText = escapeHtml(nodeStatusLabel(node.status).text);
+        const thumbHtml = imageSrc
+          ? `<img src="${imageSrc}" alt="${typeText}" style="width:34px;height:34px;object-fit:contain;border-radius:8px;background:#f8fafc;padding:2px;border:1px solid #e2e8f0;flex-shrink:0;" />`
+          : '';
         let napHtml = '';
-        if (node.type === 'NAP') {
+        if (kind === 'NAP') {
           const cap = node.napCapacity ?? 8;
           const used = node.usedPorts ?? 0;
           const occ = this.napOccupancyMeta(node);
           napHtml = `<div style="margin-top:4px;font-size:11px;font-weight:700;color:${occ.color}">
             Caja 1x${cap} · ${used}/${cap} puertos · ${escapeHtml(occ.text)}
           </div>`;
+          if (strandSpec) {
+            const swatchBorder = strandSpec.strandColor.borderHex ?? 'rgba(0,0,0,.22)';
+            napHtml += `<div style="margin-top:4px;display:flex;align-items:center;gap:5px;font-size:11px;font-weight:600">
+              <span style="display:inline-block;width:11px;height:11px;border-radius:50%;background:${escapeHtml(strandSpec.strandColor.hex)};border:1.5px solid ${escapeHtml(swatchBorder)};flex-shrink:0"></span>
+              <span>${escapeHtml(strandSpec.label)}</span>
+            </div>`;
+          }
         }
+        const fusionHtml = meta?.fusionNotes
+          ? `<div style="margin-top:5px;padding:5px 7px;border-radius:7px;background:rgba(124,58,237,0.08);font-size:11px;line-height:1.35;white-space:pre-line">
+              <b>Fusiones:</b> ${escapeHtml(meta.fusionNotes)}
+            </div>`
+          : '';
         const moveBtnHtml = this.canMoveNode()
           ? `<button type="button" data-relocate-node="${escapeHtml(node.id)}" class="coverage-popup-btn">
               <i class="fas fa-arrows-up-down-left-right"></i> Mover ubicacion
             </button>`
           : '';
         marker.bindPopup(
-          `<div style="min-width:185px;font-family:inherit">
-            <strong style="font-size:13px">${safeName}</strong><br/>
-            <span style="font-size:11px;color:#475569">${typeText} · ${statusText}</span>
+          `<div style="min-width:205px;max-width:260px;font-family:inherit">
+            <div style="display:flex;align-items:center;gap:8px">
+              ${thumbHtml}
+              <div>
+                <strong style="font-size:13px">${safeName}</strong><br/>
+                <span style="font-size:11px;color:#475569">${typeText} · ${statusText}</span>
+              </div>
+            </div>
             ${napHtml}
-            <div style="margin-top:3px"><code style="font-size:11px;color:#64748b">${node.latitude}, ${node.longitude}</code></div>
+            ${fusionHtml}
+            <div style="margin-top:4px"><code style="font-size:11px;color:#64748b">${node.latitude}, ${node.longitude}</code></div>
             ${moveBtnHtml}
           </div>`,
         );

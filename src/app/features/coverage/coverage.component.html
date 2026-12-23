@@ -379,7 +379,11 @@
                 [style.box-shadow]="'0 8px 20px -8px rgba(124,58,237,.6)'"
                 [style.margin]="'0 auto'"
               >
-                <i class="{{ point.icon }}"></i>
+                @if (point.image) {
+                  <img [src]="point.image" [alt]="point.label.text" class="coverage-node-thumb" />
+                } @else {
+                  <i class="{{ point.icon }}"></i>
+                }
               </div>
               <div
                 style="
@@ -513,7 +517,11 @@
               (click)="toggleTypeSummaryFilter(row.value)"
             >
               <div class="dot-ico" [style.background]="row.color + '1a'" [style.color]="row.color">
-                <i class="{{ row.icon }}"></i>
+                @if (row.image) {
+                  <img [src]="row.image" [alt]="row.label.text" class="coverage-node-thumb" />
+                } @else {
+                  <i class="{{ row.icon }}"></i>
+                }
               </div>
               <div class="flex-1">
                 <div class="cell-main">{{ row.label.text }}</div>
@@ -656,9 +664,14 @@
                     <span class="cell-main">{{ nodeName(link.toNodeId) }}</span>
                   </td>
                   <td>
-                    <span class="badge {{ fiberMeta(link.fiberType).badge }}">
-                      {{ fiberMeta(link.fiberType).text }}
-                    </span>
+                    <div class="row-wrap" style="gap: 0.35rem">
+                      <span class="badge {{ fiberMeta(link.fiberType).badge }}">
+                        {{ fiberMeta(link.fiberType).text }}
+                      </span>
+                      <span class="badge badge-gray mono">
+                        {{ linkStrandCount(link.id) }} Hilos
+                      </span>
+                    </div>
                   </td>
                   <td>
                     <b class="mono">{{ formatDistance(linkDistanceMeters(link)) }}</b>
@@ -785,7 +798,7 @@
               <tr>
                 <th>Nodo</th>
                 <th>Tipo</th>
-                <th>Capacidad / Puertos</th>
+                <th>Capacidad / Fusiones</th>
                 <th>Coordenadas</th>
                 <th>Estado</th>
                 <th>Registrado</th>
@@ -796,16 +809,27 @@
               @for (node of pager.items(); track node.id) {
                 <tr>
                   <td>
-                    <div class="cell-main">{{ node.name }}</div>
-                    @if (zones().length > 1) {
-                      <div class="cell-sub">
-                        <i class="fas fa-location-dot" style="margin-right: 0.25rem"></i>{{ nodeZoneName(node.id) }}
+                    <div class="coverage-node-cell">
+                      @if (nodeImage(nodeKind(node)); as img) {
+                        <img
+                          [src]="img"
+                          [alt]="uiTypeLabel(nodeKind(node)).text"
+                          class="coverage-node-table-thumb"
+                        />
+                      }
+                      <div>
+                        <div class="cell-main">{{ node.name }}</div>
+                        @if (zones().length > 1) {
+                          <div class="cell-sub">
+                            <i class="fas fa-location-dot" style="margin-right: 0.25rem"></i>{{ nodeZoneName(node.id) }}
+                          </div>
+                        }
                       </div>
-                    }
+                    </div>
                   </td>
                   <td>
-                    <span class="badge {{ typeLabel(node.type).badge }}">
-                      {{ typeLabel(node.type).text }}
+                    <span class="badge {{ uiTypeLabel(nodeKind(node)).badge }}">
+                      {{ uiTypeLabel(nodeKind(node)).text }}
                     </span>
                     @if (node.type === 'NAP' && node.napCapacity) {
                       <span class="badge badge-gray mono" style="margin-left: 0.3rem">
@@ -834,6 +858,32 @@
                           ></span>
                         </div>
                       </div>
+                      @if (nodeStrandSpec(node); as strand) {
+                        <div class="fiber-strand-chip" style="margin-top: 0.35rem">
+                          <span
+                            class="fiber-strand-dot"
+                            [style.background]="strand.strandColor.hex"
+                            [style.border-color]="strand.strandColor.borderHex ?? strand.strandColor.hex"
+                          ></span>
+                          <span>{{ strand.label }}</span>
+                          @if (nodeMetaOf(node.id)?.strandCount; as sc) {
+                            <span class="mono" style="opacity: 0.7">({{ sc }}H)</span>
+                          }
+                        </div>
+                      }
+                      @if (nodeMetaOf(node.id)?.fusionNotes; as notes) {
+                        <div class="fiber-fusion-preview" [title]="notes">
+                          <i class="fas fa-code-merge"></i> {{ notes }}
+                        </div>
+                      }
+                    } @else if (nodeKind(node) === 'MUFLA') {
+                      @if (nodeMetaOf(node.id)?.fusionNotes; as notes) {
+                        <div class="fiber-fusion-preview is-mufla" [title]="notes">
+                          <i class="fas fa-code-merge"></i> {{ notes }}
+                        </div>
+                      } @else {
+                        <span class="cell-sub">Sin fusiones registradas</span>
+                      }
                     } @else {
                       <span class="cell-sub">—</span>
                     }
@@ -944,6 +994,24 @@
         </div>
       </div>
 
+      @if (nodeImage(selectedNodeType()); as previewImg) {
+        <div class="coverage-modal-preview">
+          <img [src]="previewImg" [alt]="uiTypeLabel(selectedNodeType()).text" />
+          <div>
+            <div class="cell-main">
+              {{ selectedNodeType() === 'MUFLA' ? 'Mufla de empalme / fusion' : 'Caja NAP de distribucion' }}
+            </div>
+            <div class="cell-sub">
+              @if (selectedNodeType() === 'MUFLA') {
+                Se mostrara con este icono en el mapa. Documenta abajo las fusiones y derivaciones internas.
+              } @else {
+                Se mostrara con este icono en el mapa. Selecciona el hilo de fibra fusionado y notas adicionales.
+              }
+            </div>
+          </div>
+        </div>
+      }
+
       <div class="form-row">
         <div class="form-group" [style.grid-column]="editing() ? null : '1 / -1'">
           <label for="n-name">Nombre</label>
@@ -951,13 +1019,22 @@
             id="n-name"
             class="form-control"
             formControlName="name"
-            [placeholder]="selectedNodeType() === 'NAP' ? 'CAJA 001' : 'POP-01 Centro'"
+            [placeholder]="
+              selectedNodeType() === 'NAP'
+                ? 'CAJA 001'
+                : selectedNodeType() === 'MUFLA'
+                  ? 'MUFLA 001'
+                  : 'POP-01 Centro'
+            "
           />
           @if (form.controls.name.touched && form.controls.name.invalid) {
             <div class="field-error">El nombre es obligatorio.</div>
           }
           @if (!editing() && selectedNodeType() === 'NAP') {
             <div class="hint">Se asigna automaticamente el consecutivo incremental CAJA 00X (puedes editarlo si lo deseas).</div>
+          }
+          @if (!editing() && selectedNodeType() === 'MUFLA') {
+            <div class="hint">Se asigna automaticamente el consecutivo incremental MUFLA 00X (puedes editarlo si lo deseas).</div>
           }
         </div>
 
@@ -991,6 +1068,146 @@
           </div>
           <div class="hint">
             Selecciona si esta caja NAP tiene 8 puertos (1x8) o 16 puertos (1x16) para controlar disponibilidad.
+          </div>
+        </div>
+
+        <div class="form-group">
+          <div class="fiber-strand-header">
+            <label style="margin: 0">Hilo de fibra fusionado (codigo TIA-598)</label>
+            @if (selectedNapStrandSpec(); as pickedStrand) {
+              <div class="fiber-strand-selected-wrap">
+                <span class="fiber-strand-chip">
+                  <span
+                    class="fiber-strand-dot"
+                    [style.background]="pickedStrand.strandColor.hex"
+                    [style.border-color]="pickedStrand.strandColor.borderHex ?? pickedStrand.strandColor.hex"
+                  ></span>
+                  <b>{{ pickedStrand.label }}</b>
+                  <span class="mono" style="opacity: 0.7">({{ selectedNapStrandCount() }}H)</span>
+                </span>
+                <button
+                  type="button"
+                  class="btn btn-ghost btn-sm"
+                  style="padding: 0.12rem 0.45rem; font-size: 0.72rem"
+                  (click)="selectNapStrand(null)"
+                >
+                  Quitar
+                </button>
+              </div>
+            }
+          </div>
+
+          <div class="fiber-strand-box">
+            @if (editingNodeConnectedLinks().length > 0) {
+              <div class="fiber-connected-hint">
+                <i class="fas fa-bezier-curve"></i>
+                <span>Trazado(s) conectado(s):</span>
+                @for (conn of editingNodeConnectedLinks(); track conn.link.id) {
+                  <button
+                    type="button"
+                    class="badge badge-violet"
+                    style="cursor: pointer; border: none; font-family: inherit"
+                    title="Aplicar los hilos de este trazado"
+                    (click)="setNapStrandCount(conn.strands)"
+                  >
+                    {{ conn.label }} · {{ conn.strands }}H
+                  </button>
+                }
+              </div>
+            }
+
+            <div class="fiber-strand-sublabel">Capacidad del cable de fibra del trazado:</div>
+            <div class="row-wrap" style="gap: 0.35rem; margin-bottom: 0.65rem">
+              @for (count of fiberStrandCounts; track count) {
+                <button
+                  type="button"
+                  class="btn btn-sm mono"
+                  style="padding: 0.28rem 0.62rem; font-size: 0.75rem"
+                  [class.btn-grad]="selectedNapStrandCount() === count"
+                  [class.btn-outline]="selectedNapStrandCount() !== count"
+                  (click)="setNapStrandCount(count)"
+                >
+                  {{ count }} Hilos
+                </button>
+              }
+            </div>
+
+            @if (napTubeGroups().length > 1) {
+              <div class="fiber-strand-sublabel">Tubo (buffer) de 12 hilos:</div>
+              <div class="fiber-tube-tabs">
+                @for (group of napTubeGroups(); track group.tubeNumber) {
+                  <button
+                    type="button"
+                    class="fiber-tube-btn"
+                    [class.is-active]="activeNapTubeGroup().tubeNumber === group.tubeNumber"
+                    (click)="setNapTube(group.tubeNumber)"
+                  >
+                    <span
+                      class="fiber-strand-dot"
+                      [style.background]="group.tubeColor.hex"
+                      [style.border-color]="group.tubeColor.borderHex ?? group.tubeColor.hex"
+                    ></span>
+                    <span>T{{ group.tubeNumber }} {{ group.tubeColor.name }}</span>
+                  </button>
+                }
+              </div>
+            }
+
+            <div class="fiber-strand-sublabel">
+              Selecciona el color del hilo fusionado para esta caja:
+            </div>
+            <div class="fiber-strand-grid">
+              @for (strand of activeNapTubeGroup().strands; track strand.strandNumber) {
+                <button
+                  type="button"
+                  class="fiber-strand-btn"
+                  [class.is-selected]="selectedNapStrandNumber() === strand.strandNumber"
+                  [title]="strand.label"
+                  (click)="selectNapStrand(strand.strandNumber)"
+                >
+                  <span
+                    class="fiber-strand-dot is-lg"
+                    [style.background]="strand.strandColor.hex"
+                    [style.border-color]="strand.strandColor.borderHex ?? strand.strandColor.hex"
+                  ></span>
+                  <span class="fiber-strand-num mono">#{{ strand.strandNumber }}</span>
+                  <span class="fiber-strand-name">{{ strand.strandColor.name }}</span>
+                </button>
+              }
+            </div>
+          </div>
+          <div class="hint">
+            Los colores corresponden al codigo estandar TIA/EIA-598-C segun la cantidad de hilos del cable de fibra utilizado en el trazado.
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="n-nap-fusion">Descripcion de fusiones en la caja (opcional)</label>
+          <textarea
+            id="n-nap-fusion"
+            class="form-control"
+            rows="3"
+            formControlName="fusionNotes"
+            placeholder="Ej. Splitter 1x8 fusionado en Hilo 2 (Naranja). Paso directo Hilo 3 (Verde) hacia CAJA 004 y reserva de 4 hilos."
+          ></textarea>
+          <div class="hint">
+            Usa este espacio si dentro de la caja NAP se dejan fusiones adicionales o derivaciones hacia otras cajas.
+          </div>
+        </div>
+      }
+
+      @if (selectedNodeType() === 'MUFLA') {
+        <div class="form-group">
+          <label for="n-mufla-fusion">Descripcion de fusiones en la mufla</label>
+          <textarea
+            id="n-mufla-fusion"
+            class="form-control"
+            rows="4"
+            formControlName="fusionNotes"
+            placeholder="Ej. Cable troncal 24H Tubo 1 (Azul):&#10;- Hilo 1 Azul → Ramal Norte (CAJA 001)&#10;- Hilo 2 Naranja → Ramal Centro (CAJA 002)&#10;- Hilos 3-6 en reserva"
+          ></textarea>
+          <div class="hint">
+            Detalla las fusiones, tubos, hilos y derivaciones que salen desde esta mufla para consulta rapida en campo.
           </div>
         </div>
       }
@@ -1058,7 +1275,7 @@
             (change)="onLinkFromChange($any($event.target).value)"
           >
             @for (node of (editingLink() ? nodes.value() : zoneNodes()); track node.id) {
-              <option [value]="node.id">{{ node.name }} ({{ typeLabel(node.type).text }})</option>
+              <option [value]="node.id">{{ node.name }} ({{ uiTypeLabel(nodeKind(node)).text }})</option>
             }
           </select>
         </div>
@@ -1072,9 +1289,30 @@
             (change)="onLinkToChange($any($event.target).value)"
           >
             @for (node of (editingLink() ? nodes.value() : zoneNodes()); track node.id) {
-              <option [value]="node.id">{{ node.name }} ({{ typeLabel(node.type).text }})</option>
+              <option [value]="node.id">{{ node.name }} ({{ uiTypeLabel(nodeKind(node)).text }})</option>
             }
           </select>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>Capacidad de la fibra optica (cantidad de hilos)</label>
+        <div class="row-wrap" style="gap: 0.4rem">
+          @for (count of fiberStrandCounts; track count) {
+            <button
+              type="button"
+              class="btn btn-sm mono"
+              style="padding: 0.32rem 0.72rem"
+              [class.btn-grad]="selectedLinkStrands() === count"
+              [class.btn-outline]="selectedLinkStrands() !== count"
+              (click)="setLinkStrands(count)"
+            >
+              {{ count }} Hilos
+            </button>
+          }
+        </div>
+        <div class="hint">
+          Define si el cable de fibra de este trazado es de 4, 6, 8, 12, 24, 48 o 96 hilos. Las cajas NAP conectadas usaran esta misma referencia de colores.
         </div>
       </div>
 
@@ -1164,11 +1402,25 @@
       class="row-wrap"
       style="justify-content: space-between; margin-bottom: 0.85rem; padding: 0.75rem 0.9rem; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius)"
     >
-      <div class="row-wrap" style="gap: 0.5rem">
+      <div class="row-wrap" style="gap: 0.55rem">
+        <img src="node-nap.png" alt="Caja NAP" class="coverage-node-table-thumb" />
         <span class="badge badge-violet mono">Caja NAP 1x{{ nap.napCapacity ?? 8 }}</span>
         <span class="badge {{ napOccupancyMeta(nap).badge }}">
           {{ napOccupancyMeta(nap).text }}
         </span>
+        @if (nodeStrandSpec(nap); as strand) {
+          <span class="fiber-strand-chip">
+            <span
+              class="fiber-strand-dot"
+              [style.background]="strand.strandColor.hex"
+              [style.border-color]="strand.strandColor.borderHex ?? strand.strandColor.hex"
+            ></span>
+            <span>{{ strand.label }}</span>
+            @if (nodeMetaOf(nap.id)?.strandCount; as sc) {
+              <span class="mono" style="opacity: 0.7">({{ sc }}H)</span>
+            }
+          </span>
+        }
       </div>
       <div class="nap-meter" style="min-width: 180px">
         <div class="nap-meter-head">
@@ -1183,6 +1435,16 @@
         </div>
       </div>
     </div>
+
+    @if (nodeMetaOf(nap.id)?.fusionNotes; as notes) {
+      <div class="fiber-fusion-banner" style="margin-bottom: 0.85rem">
+        <i class="fas fa-code-merge"></i>
+        <div>
+          <div style="font-weight: 700; font-size: 0.76rem; margin-bottom: 0.15rem">Fusiones registradas en esta caja</div>
+          <div style="white-space: pre-wrap">{{ notes }}</div>
+        </div>
+      </div>
+    }
 
     <div class="nap-ports-grid">
       @for (slot of napPortSlots(); track slot.portNumber) {
@@ -1314,7 +1576,7 @@
     <div class="alert alert-danger">
       <i class="fas fa-triangle-exclamation"></i>
       <span>
-        Vas a eliminar el nodo <b>{{ target.name }}</b> ({{ typeLabel(target.type).text }}).
+        Vas a eliminar el nodo <b>{{ target.name }}</b> ({{ uiTypeLabel(nodeKind(target)).text }}).
         @if (target.type === 'NAP' && target.usedPorts > 0) {
           Tambien se liberaran sus <b>{{ target.usedPorts }}</b> puerto(s) asignado(s).
         }
