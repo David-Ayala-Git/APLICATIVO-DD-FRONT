@@ -374,9 +374,9 @@
             >
               <div
                 class="dot-ico"
-                [style.background]="point.node.status === 'ACTIVE' ? '#ede9fe' : '#eef0f6'"
+                [style.background]="point.image ? 'transparent' : point.node.status === 'ACTIVE' ? '#ede9fe' : '#eef0f6'"
                 [style.color]="point.node.status === 'ACTIVE' ? '#7c3aed' : '#94a3b8'"
-                [style.box-shadow]="'0 8px 20px -8px rgba(124,58,237,.6)'"
+                [style.box-shadow]="point.image ? 'none' : '0 8px 20px -8px rgba(124,58,237,.6)'"
                 [style.margin]="'0 auto'"
               >
                 @if (point.image) {
@@ -516,7 +516,11 @@
               [class.is-active-filter]="typeFilter() === row.value"
               (click)="toggleTypeSummaryFilter(row.value)"
             >
-              <div class="dot-ico" [style.background]="row.color + '1a'" [style.color]="row.color">
+              <div
+                class="dot-ico"
+                [style.background]="row.image ? 'transparent' : row.color + '1a'"
+                [style.color]="row.color"
+              >
                 @if (row.image) {
                   <img [src]="row.image" [alt]="row.label.text" class="coverage-node-thumb" />
                 } @else {
@@ -1403,7 +1407,7 @@
       style="justify-content: space-between; margin-bottom: 0.85rem; padding: 0.75rem 0.9rem; background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius)"
     >
       <div class="row-wrap" style="gap: 0.55rem">
-        <img src="node-nap.png" alt="Caja NAP" class="coverage-node-table-thumb" />
+        <img src="node-nap.svg" alt="Caja NAP" class="coverage-node-table-thumb" />
         <span class="badge badge-violet mono">Caja NAP 1x{{ nap.napCapacity ?? 8 }}</span>
         <span class="badge {{ napOccupancyMeta(nap).badge }}">
           {{ napOccupancyMeta(nap).text }}

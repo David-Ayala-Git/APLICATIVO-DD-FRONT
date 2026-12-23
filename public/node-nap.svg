@@ -1,0 +1,156 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <!-- Carcasa principal negra brillante -->
+    <linearGradient id="napShell" x1="28" y1="16" x2="100" y2="112" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#2c3340"/>
+      <stop offset="28%" stop-color="#191e27"/>
+      <stop offset="56%" stop-color="#11151c"/>
+      <stop offset="82%" stop-color="#202632"/>
+      <stop offset="100%" stop-color="#0c0f14"/>
+    </linearGradient>
+
+    <!-- Panel frontal derecho (brillo satinado) -->
+    <linearGradient id="napDoor" x1="46" y1="20" x2="96" y2="106" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#353e4d"/>
+      <stop offset="22%" stop-color="#1a202a"/>
+      <stop offset="52%" stop-color="#12161e"/>
+      <stop offset="85%" stop-color="#1e2430"/>
+      <stop offset="100%" stop-color="#0f1319"/>
+    </linearGradient>
+
+    <!-- Franja lateral de bisagra izquierda -->
+    <linearGradient id="napLeft" x1="26" y1="20" x2="46" y2="106" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3a4354"/>
+      <stop offset="55%" stop-color="#232a36"/>
+      <stop offset="100%" stop-color="#161b24"/>
+    </linearGradient>
+
+    <!-- Aletas de refuerzo laterales y superiores -->
+    <linearGradient id="napFin" x1="94" y1="18" x2="105" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#3f4859"/>
+      <stop offset="50%" stop-color="#1c222d"/>
+      <stop offset="100%" stop-color="#0d1016"/>
+    </linearGradient>
+
+    <!-- Prensacables inferiores -->
+    <linearGradient id="napGland" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#11141b"/>
+      <stop offset="40%" stop-color="#3f4859"/>
+      <stop offset="100%" stop-color="#0a0d12"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Prensacables / puertos inferiores de entrada y acometidas -->
+  <g stroke="#090c10" stroke-width="1.3">
+    <rect x="38" y="108" width="9" height="10" rx="2.5" fill="url(#napGland)"/>
+    <line x1="38.5" y1="112" x2="46.5" y2="112" stroke="#475569" stroke-width="1"/>
+    <rect x="51" y="108" width="9.5" height="11" rx="2.5" fill="url(#napGland)"/>
+    <line x1="51.5" y1="112.5" x2="60" y2="112.5" stroke="#475569" stroke-width="1"/>
+    <!-- Salidas de acometidas drop (lado derecho inferior) -->
+    <rect x="66" y="108" width="5.5" height="6.5" rx="1.6" fill="url(#napGland)"/>
+    <rect x="73.5" y="108" width="5.5" height="6.5" rx="1.6" fill="url(#napGland)"/>
+    <rect x="81" y="108" width="5.5" height="6.5" rx="1.6" fill="url(#napGland)"/>
+    <rect x="88.5" y="108" width="5.5" height="6.5" rx="1.6" fill="url(#napGland)"/>
+  </g>
+
+  <!-- Reborde acanalado superior -->
+  <path d="M31 19 C31 14.5 34.5 12 39 12 L94 12 C99 12 103 15.5 103 20.5 L103 24 L31 24 Z"
+        fill="url(#napFin)" stroke="#090c10" stroke-width="1.5"/>
+  <!-- Ranuras superiores -->
+  <g stroke="#0b0e14" stroke-width="1.6" stroke-linecap="round">
+    <line x1="38" y1="12.5" x2="38" y2="18.5"/>
+    <line x1="45" y1="12.5" x2="45" y2="18.5"/>
+    <line x1="52" y1="12.5" x2="52" y2="18.5"/>
+    <line x1="59" y1="12.5" x2="59" y2="18.5"/>
+    <line x1="66" y1="12.5" x2="66" y2="18.5"/>
+    <line x1="73" y1="12.5" x2="73" y2="18.5"/>
+    <line x1="80" y1="12.5" x2="80" y2="18.5"/>
+    <line x1="87" y1="12.5" x2="87" y2="18.5"/>
+    <line x1="94" y1="12.5" x2="94" y2="18.5"/>
+  </g>
+
+  <!-- Cuerpo rectangular principal -->
+  <rect x="27" y="18" width="76" height="92" rx="5.5" fill="url(#napShell)" stroke="#090c10" stroke-width="1.6"/>
+
+  <!-- Franja lateral derecha con aletas horizontales -->
+  <path d="M94 19 L99.5 19 C101.8 19 103 20.8 103 23.2 L103 104.8 C103 107.2 101.8 109 99.5 109 L94 109 Z"
+        fill="url(#napFin)"/>
+  <g stroke="#090c10" stroke-width="1.45">
+    <line x1="94.5" y1="24" x2="103" y2="24"/>
+    <line x1="94.5" y1="30" x2="103" y2="30"/>
+    <line x1="94.5" y1="36" x2="103" y2="36"/>
+    <line x1="94.5" y1="42" x2="103" y2="42"/>
+    <line x1="94.5" y1="48" x2="103" y2="48"/>
+    <line x1="94.5" y1="54" x2="103" y2="54"/>
+    <line x1="94.5" y1="60" x2="103" y2="60"/>
+    <line x1="94.5" y1="66" x2="103" y2="66"/>
+    <line x1="94.5" y1="72" x2="103" y2="72"/>
+    <line x1="94.5" y1="78" x2="103" y2="78"/>
+    <line x1="94.5" y1="84" x2="103" y2="84"/>
+    <line x1="94.5" y1="90" x2="103" y2="90"/>
+    <line x1="94.5" y1="96" x2="103" y2="96"/>
+    <line x1="94.5" y1="102" x2="103" y2="102"/>
+  </g>
+  <!-- Brillos sutiles en aletas derechas -->
+  <g stroke="#64748b" stroke-width="0.6" opacity="0.55">
+    <line x1="95" y1="26.5" x2="102" y2="26.5"/>
+    <line x1="95" y1="38.5" x2="102" y2="38.5"/>
+    <line x1="95" y1="50.5" x2="102" y2="50.5"/>
+    <line x1="95" y1="62.5" x2="102" y2="62.5"/>
+    <line x1="95" y1="74.5" x2="102" y2="74.5"/>
+    <line x1="95" y1="86.5" x2="102" y2="86.5"/>
+    <line x1="95" y1="98.5" x2="102" y2="98.5"/>
+  </g>
+
+  <!-- Panel lateral izquierdo (cierre y bisagras) -->
+  <path d="M27.8 22 C27.8 19.6 29.4 18.8 31.8 18.8 L45 18.8 L45 109.2 L31.8 109.2 C29.4 109.2 27.8 108.4 27.8 106 Z"
+        fill="url(#napLeft)"/>
+  <line x1="45" y1="18.8" x2="45" y2="109.2" stroke="#090c10" stroke-width="1.6"/>
+  <line x1="46.2" y1="19.5" x2="46.2" y2="108.5" stroke="#475569" stroke-width="0.8" opacity="0.55"/>
+
+  <!-- Panel frontal principal de la puerta -->
+  <rect x="46.5" y="19.5" width="47.2" height="88.8" rx="2.2" fill="url(#napDoor)"/>
+
+  <!-- Reflejo vertical brillante sobre la puerta -->
+  <path d="M51 20 L62 20 L57 108 L48 108 Z" fill="#ffffff" opacity="0.08"/>
+
+  <!-- Marco y logotipo GLC en rojo (fiel a la caja original) -->
+  <rect x="52" y="25" width="24" height="11" rx="1.6" fill="#0f131a" stroke="#475569" stroke-width="0.9"/>
+  <text x="64" y="33.2" text-anchor="middle" font-family="system-ui, -apple-system, 'Segoe UI', Arial, sans-serif"
+        font-size="8.4" font-weight="800" letter-spacing="0.5" fill="#ef4444">GLC</text>
+
+  <!-- Lineas horizontales centrales de agarre en la tapa -->
+  <g stroke="#334155" stroke-width="1.15" opacity="0.85">
+    <line x1="48" y1="57" x2="92.5" y2="57"/>
+    <line x1="48" y1="60.5" x2="92.5" y2="60.5"/>
+    <line x1="48" y1="64" x2="92.5" y2="64"/>
+    <line x1="48" y1="67.5" x2="92.5" y2="67.5"/>
+  </g>
+  <g stroke="#090c10" stroke-width="0.9">
+    <line x1="48" y1="58.2" x2="92.5" y2="58.2"/>
+    <line x1="48" y1="61.7" x2="92.5" y2="61.7"/>
+    <line x1="48" y1="65.2" x2="92.5" y2="65.2"/>
+    <line x1="48" y1="68.7" x2="92.5" y2="68.7"/>
+  </g>
+
+  <!-- Triangulo grabado de advertencia optica / laser (abajo a la derecha) -->
+  <g transform="translate(70, 81)" stroke="#64748b" stroke-width="1.2" stroke-linejoin="round">
+    <path d="M9.5 1.5 L18 16.5 L1 16.5 Z" fill="#141923"/>
+    <circle cx="9.5" cy="11.5" r="2.2" fill="none" stroke="#94a3b8" stroke-width="1"/>
+    <line x1="9.5" y1="7" x2="9.5" y2="14.5" stroke="#94a3b8" stroke-width="0.85"/>
+    <line x1="6.5" y1="11.5" x2="12.5" y2="11.5" stroke="#94a3b8" stroke-width="0.85"/>
+  </g>
+
+  <!-- Cerradura / manija circular izquierda -->
+  <rect x="27.8" y="54" width="16.8" height="17" rx="3" fill="#181d26" stroke="#090c10" stroke-width="1.2"/>
+  <circle cx="35.5" cy="62.5" r="5.6" fill="#2a3241" stroke="#64748b" stroke-width="1.1"/>
+  <circle cx="35.5" cy="62.5" r="3" fill="#141922" stroke="#475569" stroke-width="0.9"/>
+  <line x1="33.5" y1="62.5" x2="37.5" y2="62.5" stroke="#94a3b8" stroke-width="1.1" stroke-linecap="round"/>
+
+  <!-- Bisagras superior e inferior en franja izquierda -->
+  <rect x="28.5" y="29" width="5" height="9" rx="1.2" fill="#161b24" stroke="#475569" stroke-width="0.8"/>
+  <rect x="28.5" y="88" width="5" height="9" rx="1.2" fill="#161b24" stroke="#475569" stroke-width="0.8"/>
+
+  <!-- Contorno sutil luminoso en borde superior/izquierdo para visibilidad en mapas oscuros -->
+  <path d="M29 22 C29 19.5 31 18.5 33.5 18.5 L99 18.5" stroke="#94a3b8" stroke-width="0.9" opacity="0.45" stroke-linecap="round"/>
+</svg>

@@ -1,0 +1,136 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" fill="none">
+  <defs>
+    <!-- Cuerpo principal cilindro negro con reflejo especular -->
+    <linearGradient id="muflaBody" x1="40" y1="16" x2="92" y2="16" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#171b22"/>
+      <stop offset="22%" stop-color="#3a4250"/>
+      <stop offset="42%" stop-color="#222833"/>
+      <stop offset="72%" stop-color="#11141a"/>
+      <stop offset="90%" stop-color="#2b323e"/>
+      <stop offset="100%" stop-color="#0d1015"/>
+    </linearGradient>
+
+    <!-- Cupula superior -->
+    <linearGradient id="muflaDome" x1="42" y1="8" x2="88" y2="28" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#232934"/>
+      <stop offset="28%" stop-color="#4b5563"/>
+      <stop offset="58%" stop-color="#1b2029"/>
+      <stop offset="100%" stop-color="#0b0e13"/>
+    </linearGradient>
+
+    <!-- Anillo / collar de cierre inferior -->
+    <linearGradient id="muflaCollar" x1="32" y1="90" x2="96" y2="106" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1f2530"/>
+      <stop offset="30%" stop-color="#3f4756"/>
+      <stop offset="65%" stop-color="#151921"/>
+      <stop offset="100%" stop-color="#2a313d"/>
+    </linearGradient>
+
+    <!-- Abrazaderas metalicas de acero inoxidable -->
+    <linearGradient id="steelBand" x1="38" y1="0" x2="90" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#64748b"/>
+      <stop offset="18%" stop-color="#cbd5e1"/>
+      <stop offset="40%" stop-color="#f8fafc"/>
+      <stop offset="62%" stop-color="#94a3b8"/>
+      <stop offset="84%" stop-color="#e2e8f0"/>
+      <stop offset="100%" stop-color="#475569"/>
+    </linearGradient>
+
+    <!-- Soporte lateral metalico -->
+    <linearGradient id="steelBracket" x1="25" y1="32" x2="42" y2="90" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#e2e8f0"/>
+      <stop offset="35%" stop-color="#94a3b8"/>
+      <stop offset="65%" stop-color="#f1f5f9"/>
+      <stop offset="100%" stop-color="#64748b"/>
+    </linearGradient>
+
+    <!-- Puertos inferiores de entrada de cable -->
+    <linearGradient id="portGrad" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#141820"/>
+      <stop offset="38%" stop-color="#374151"/>
+      <stop offset="100%" stop-color="#0b0e14"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Puertos inferiores de entrada de fibra (detras del collar) -->
+  <g stroke="#090c10" stroke-width="1.4" stroke-linejoin="round">
+    <path d="M50 104 L50 116 C50 119.5 58 119.5 58 116 L58 104 Z" fill="url(#portGrad)"/>
+    <path d="M56 105 L56 121 C56 124.5 66 124.5 66 121 L66 105 Z" fill="url(#portGrad)"/>
+    <path d="M68 104 L68 121.5 C68 125.5 81 125.5 81 121.5 L81 104 Z" fill="url(#portGrad)"/>
+  </g>
+
+  <!-- Anillo / collar de cierre inferior con pestillo -->
+  <ellipse cx="64" cy="99" rx="30" ry="9.5" fill="#0d1016" stroke="#334155" stroke-width="1.2"/>
+  <path d="M34 95 C34 102.5 47.4 108 64 108 C80.6 108 94 102.5 94 95 L94 100.5 C94 108 80.6 113.5 64 113.5 C47.4 113.5 34 108 34 100.5 Z"
+        fill="url(#muflaCollar)" stroke="#090c10" stroke-width="1.4"/>
+  <!-- Pestillo lateral izquierdo del collar -->
+  <path d="M30 94 L37 94 L37 101 L31 101 C29.5 101 29 99 30 94 Z" fill="#1e242f" stroke="#475569" stroke-width="1.1"/>
+  <!-- Bisagra / seguro derecho del collar -->
+  <rect x="74" y="102" width="8.5" height="9" rx="2" fill="#232936" stroke="#475569" stroke-width="1.1"/>
+  <line x1="78.2" y1="103" x2="78.2" y2="110" stroke="#94a3b8" stroke-width="1"/>
+
+  <!-- Cuerpo cilindrico acanalado de la mufla -->
+  <path d="M44 26 L44 95 C44 100 53 103 64 103 C75 103 84 100 84 95 L84 26 Z"
+        fill="url(#muflaBody)" stroke="#0a0d12" stroke-width="1.5"/>
+
+  <!-- Cupula superior redondeada -->
+  <path d="M44 26 L44 19 C44 11 52 7 64 7 C76 7 84 11 84 19 L84 26 C84 29.8 75 32.5 64 32.5 C53 32.5 44 29.8 44 26 Z"
+        fill="url(#muflaDome)" stroke="#0a0d12" stroke-width="1.5"/>
+  <!-- Tope superior de la cupula -->
+  <ellipse cx="64" cy="7.5" rx="4.5" ry="1.8" fill="#4b5563"/>
+  <!-- Valvula / puerto de prueba en la cupula -->
+  <circle cx="74.5" cy="24.5" r="3.2" fill="#090c10" stroke="#475569" stroke-width="1"/>
+  <circle cx="74.5" cy="24.5" r="1.3" fill="#272f3d"/>
+
+  <!-- Reflejo vertical sutil sobre el cuerpo -->
+  <path d="M51 12 C51 12 49 20 49 26 L49 94 C49 96 52 98 54 98 L54 27 C54 20 55 12 55 12 Z"
+        fill="#ffffff" opacity="0.11"/>
+
+  <!-- Costillas horizontales de refuerzo (relieve 3D) -->
+  <g fill="none" stroke-linecap="round">
+    <path d="M43 27.5 C48 31.8 80 31.8 85 27.5" stroke="#090c10" stroke-width="2.6"/>
+    <path d="M43.5 26.7 C48.5 30.8 79.5 30.8 84.5 26.7" stroke="#525d70" stroke-width="1"/>
+
+    <path d="M43 44 C48 48.2 80 48.2 85 44" stroke="#090c10" stroke-width="2.6"/>
+    <path d="M43.5 43.2 C48.5 47.2 79.5 47.2 84.5 43.2" stroke="#4b5563" stroke-width="1"/>
+
+    <path d="M43 51.5 C48 55.7 80 55.7 85 51.5" stroke="#090c10" stroke-width="2.6"/>
+    <path d="M43.5 50.7 C48.5 54.7 79.5 54.7 84.5 50.7" stroke="#4b5563" stroke-width="1"/>
+
+    <path d="M43 59 C48 63.2 80 63.2 85 59" stroke="#090c10" stroke-width="2.6"/>
+    <path d="M43.5 58.2 C48.5 62.2 79.5 62.2 84.5 58.2" stroke="#4b5563" stroke-width="1"/>
+
+    <path d="M43 66.5 C48 70.7 80 70.7 85 66.5" stroke="#090c10" stroke-width="2.6"/>
+    <path d="M43.5 65.7 C48.5 69.7 79.5 69.7 84.5 65.7" stroke="#4b5563" stroke-width="1"/>
+
+    <path d="M43 74 C48 78.2 80 78.2 85 74" stroke="#090c10" stroke-width="2.6"/>
+    <path d="M43.5 73.2 C48.5 77.2 79.5 77.2 84.5 73.2" stroke="#4b5563" stroke-width="1"/>
+
+    <path d="M43 81.5 C48 85.7 80 85.7 85 81.5" stroke="#090c10" stroke-width="2.6"/>
+    <path d="M43.5 80.7 C48.5 84.7 79.5 84.7 84.5 80.7" stroke="#4b5563" stroke-width="1"/>
+  </g>
+
+  <!-- Nervaduras verticales del cuerpo -->
+  <line x1="60" y1="31" x2="60" y2="96" stroke="#0a0d12" stroke-width="1.3" opacity="0.7"/>
+  <line x1="61.2" y1="31" x2="61.2" y2="96" stroke="#475569" stroke-width="0.7" opacity="0.5"/>
+  <line x1="76" y1="30" x2="76" y2="95" stroke="#0a0d12" stroke-width="1.3" opacity="0.7"/>
+
+  <!-- Abrazadera metalica superior -->
+  <path d="M42.5 33 C48 37.5 80 37.5 85.5 33 L85.5 38.5 C80 43 48 43 42.5 38.5 Z"
+        fill="url(#steelBand)" stroke="#334155" stroke-width="1.1"/>
+  <!-- Tornillo tensor superior derecho -->
+  <rect x="83.5" y="32.2" width="5.5" height="5.5" rx="1.4" fill="#cbd5e1" stroke="#334155" stroke-width="1"/>
+  <line x1="85.2" y1="33.5" x2="87.3" y2="36.2" stroke="#475569" stroke-width="1"/>
+
+  <!-- Abrazadera metalica inferior -->
+  <path d="M42.5 86 C48 90.5 80 90.5 85.5 86 L85.5 91.5 C80 96 48 96 42.5 91.5 Z"
+        fill="url(#steelBand)" stroke="#334155" stroke-width="1.1"/>
+  <!-- Tornillo tensor inferior derecho -->
+  <rect x="83.5" y="85.2" width="5.2" height="5.2" rx="1.3" fill="#cbd5e1" stroke="#334155" stroke-width="1"/>
+
+  <!-- Soporte metalico lateral izquierdo (platina de fijacion a poste) -->
+  <path d="M45 36.5 L34.5 41.5 C33 42.2 32.5 43.5 32.8 45.2 L35.5 84.5 C35.7 86.2 36.8 87.3 38.3 88 L45 90.5 L45 85.8 L40.5 83.8 L38.2 46 L45 42.2 Z"
+        fill="url(#steelBracket)" stroke="#334155" stroke-width="1.2" stroke-linejoin="round"/>
+  <!-- Ranura / orificio de anclaje en la platina -->
+  <ellipse cx="36.8" cy="63.5" rx="1.7" ry="4.2" fill="#1e293b" stroke="#64748b" stroke-width="0.7"/>
+</svg>

@@ -73,8 +73,8 @@ const NODE_ICONS: Record<UiNodeType, string> = {
 };
 
 const NODE_IMAGES: Partial<Record<UiNodeType, string>> = {
-  NAP: 'node-nap.png',
-  MUFLA: 'node-mufla.png',
+  NAP: 'node-nap.svg',
+  MUFLA: 'node-mufla.svg',
 };
 
 const NODE_COLORS: Record<UiNodeType, string> = {
@@ -2304,27 +2304,38 @@ export class CoverageComponent {
             ? NAP_OCCUPANCY_COLORS[node.napStatus]
             : NODE_COLORS[kind];
 
-      const pinSize = isRelocating ? 44 : imageSrc ? 40 : 32;
+      const pinSize = isRelocating ? 48 : imageSrc ? 44 : 32;
+      const statusBadgeHtml = imageSrc
+        ? `<span style="
+            position:absolute;left:1px;bottom:1px;
+            width:12px;height:12px;border-radius:50%;
+            background:${color};
+            border:2px solid #fff;
+            box-shadow:0 1px 4px rgba(0,0,0,.55);"
+            title="${escapeHtml(this.uiTypeLabel(kind).text)}"></span>`
+        : '';
       const strandBadgeHtml =
         kind === 'NAP' && strandSpec
           ? `<span style="
-              position:absolute;right:-3px;bottom:-3px;
+              position:absolute;right:0;bottom:1px;
               width:13px;height:13px;border-radius:50%;
               background:${escapeHtml(strandSpec.strandColor.hex)};
               border:2px solid #fff;
-              box-shadow:0 1px 4px rgba(0,0,0,.45);"
+              box-shadow:0 1px 4px rgba(0,0,0,.55);"
               title="${escapeHtml(strandSpec.label)}"></span>`
           : '';
 
+      const vectorImgFilter =
+        'drop-shadow(0 0 1.6px rgba(255,255,255,0.92)) drop-shadow(0 3px 5px rgba(15,23,42,0.58))';
       const innerVisual = imageSrc
-        ? `<img src="${imageSrc}" alt="${escapeHtml(this.uiTypeLabel(kind).text)}" style="width:28px;height:28px;object-fit:contain;display:block;" />`
+        ? `<img src="${imageSrc}" alt="${escapeHtml(this.uiTypeLabel(kind).text)}" style="width:${isRelocating ? 42 : 40}px;height:${isRelocating ? 42 : 40}px;object-fit:contain;display:block;filter:${vectorImgFilter};" />`
         : `<i class="${NODE_ICONS[kind]}"></i>`;
 
       const iconHtml = isRelocating
         ? `
           <div class="coverage-pin-relocating" style="--pin-color:${color}" title="Arrastra para mover este nodo o haz clic en el mapa">
             <span class="coverage-pin-pulse"></span>
-            <div class="coverage-pin-core" style="background:${imageSrc ? '#ffffff' : color};border-color:${imageSrc ? color : '#fff'}">
+            <div class="coverage-pin-core" style="background:${imageSrc ? 'transparent' : color};border-color:${imageSrc ? color : '#fff'};${imageSrc ? 'box-shadow:none;' : ''}">
               ${innerVisual}
             </div>
           </div>`
@@ -2332,12 +2343,11 @@ export class CoverageComponent {
           ? `
           <div style="
             position:relative;
-            width:40px;height:40px;border-radius:12px;
-            background:rgba(255,255,255,0.96);
-            display:grid;place-items:center;
-            border:3px solid ${color};
-            box-shadow:0 8px 18px rgba(15,23,42,.42);">
+            width:44px;height:44px;
+            background:transparent;
+            display:grid;place-items:center;">
             ${innerVisual}
+            ${statusBadgeHtml}
             ${strandBadgeHtml}
           </div>`
           : `
@@ -2386,7 +2396,7 @@ export class CoverageComponent {
         const typeText = escapeHtml(this.uiTypeLabel(kind).text);
         const statusText = escapeHtml(nodeStatusLabel(node.status).text);
         const thumbHtml = imageSrc
-          ? `<img src="${imageSrc}" alt="${typeText}" style="width:34px;height:34px;object-fit:contain;border-radius:8px;background:#f8fafc;padding:2px;border:1px solid #e2e8f0;flex-shrink:0;" />`
+          ? `<img src="${imageSrc}" alt="${typeText}" style="width:38px;height:38px;object-fit:contain;background:transparent;flex-shrink:0;filter:drop-shadow(0 2px 4px rgba(0,0,0,.28));" />`
           : '';
         let napHtml = '';
         if (kind === 'NAP') {

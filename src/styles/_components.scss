@@ -2409,10 +2409,12 @@ html[data-theme='dark'] {
 
 /* ============ COBERTURA: MUFLA, CAJA NAP Y CODIGO DE HILOS TIA-598 ============ */
 .coverage-node-thumb {
-  width: 24px;
-  height: 24px;
+  width: 34px;
+  height: 34px;
   object-fit: contain;
   display: block;
+  background: transparent;
+  filter: drop-shadow(0 2px 4px rgba(15, 23, 42, 0.24));
 }
 .coverage-node-cell {
   display: flex;
@@ -2420,14 +2422,14 @@ html[data-theme='dark'] {
   gap: 0.55rem;
 }
 .coverage-node-table-thumb {
-  width: 30px;
-  height: 30px;
-  padding: 2px;
-  border-radius: 8px;
-  background: var(--surface-2);
-  border: 1px solid var(--border);
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  background: transparent;
+  border: none;
   object-fit: contain;
   flex-shrink: 0;
+  filter: drop-shadow(0 2px 4px rgba(15, 23, 42, 0.24));
 }
 .coverage-modal-preview {
   display: flex;
@@ -2440,14 +2442,14 @@ html[data-theme='dark'] {
   border: 1px solid var(--border);
 }
 .coverage-modal-preview img {
-  width: 48px;
-  height: 48px;
-  padding: 4px;
-  border-radius: 10px;
-  background: var(--surface);
-  border: 1px solid var(--border);
+  width: 54px;
+  height: 54px;
+  padding: 0;
+  background: transparent;
+  border: none;
   object-fit: contain;
   flex-shrink: 0;
+  filter: drop-shadow(0 3px 6px rgba(15, 23, 42, 0.28));
 }
 .fiber-strand-header {
   display: flex;
@@ -2617,9 +2619,11 @@ html[data-theme='dark'] {
   margin-top: 0.15rem;
 }
 html[data-theme='dark'] {
+  .coverage-node-thumb,
   .coverage-node-table-thumb,
   .coverage-modal-preview img {
-    background: #1e293b;
+    background: transparent;
+    filter: drop-shadow(0 0 2px rgba(226, 232, 240, 0.35)) drop-shadow(0 3px 6px rgba(0, 0, 0, 0.55));
   }
   .fiber-tube-btn.is-active {
     color: #c4b5fd;
